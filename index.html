@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>פרוטוקול חי — פורום מוביל · מבואות ים</title>
+<meta name="description" content="פרוטוקול חי של פורום מוביל, פנימיית מבואות ים">
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ======================= שער כניסה ======================= -->
+<div id="gate" class="gate">
+  <div class="gatebox">
+    <img src="logo.png" alt="עתיד מבואות ים" class="glogo">
+    <h1>פרוטוקול חי</h1>
+    <p class="gsub">פורום מוביל · פנימיית מבואות ים</p>
+
+    <div id="gateBody">
+      <button id="btnGoogle" class="gbtn">
+        <svg viewBox="0 0 48 48" width="19" height="19" aria-hidden="true"><path fill="#4285F4" d="M45 24c0-1.6-.1-2.7-.4-4H24v7.5h12c-.2 2-1.5 5-4.4 7l6.7 5.2C42.2 36 45 30.6 45 24z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-6.7-5.2c-1.9 1.3-4.4 2.2-7.8 2.2-6 0-11-4-12.8-9.4l-7 5.4C7.8 41 15.3 46 24 46z"/><path fill="#FBBC05" d="M11.2 28.3A13 13 0 0 1 10.5 24c0-1.5.3-3 .7-4.3l-7-5.4A22 22 0 0 0 2 24c0 3.5.9 6.9 2.3 9.7l6.9-5.4z"/><path fill="#EA4335" d="M24 9.5c4.2 0 7 1.8 8.7 3.3l6-5.8C34.9 3.6 29.9 1.5 24 1.5 15.3 1.5 7.8 6.5 4.2 13.7l7 5.4C13 13.6 18 9.5 24 9.5z"/></svg>
+        <span>כניסה עם חשבון גוגל</span>
+      </button>
+
+      <div class="or"><span>או</span></div>
+
+      <label class="clbl" for="code">קוד כניסה</label>
+      <div class="crow">
+        <input id="code" type="text" inputmode="text" autocomplete="off"
+               placeholder="הקוד שקיבלת" dir="ltr">
+        <button id="btnCode" class="cbtn">כניסה</button>
+      </div>
+      <p class="gnote">הכניסה מוגבלת לחברי הפורום בלבד.</p>
+      <p id="gateErr" class="gerr" hidden></p>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= האפליקציה ======================= -->
+<div id="app" hidden>
+
+<header class="top">
+  <div class="inner">
+    <div class="plate"><img src="logo.png" alt="עתיד מבואות ים"></div>
+    <div class="ttl">
+      <h1>פרוטוקול חי — פורום מוביל</h1>
+      <div class="sub">פנימיית מבואות ים · תשפ״ז</div>
+    </div>
+    <div class="uside">
+      <span id="who" class="who"></span>
+      <button id="btnOut" class="lout">יציאה</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="mbar">
+    <label for="msel">ישיבה</label>
+    <select id="msel"></select>
+    <button id="btnNew" class="nbtn" hidden>+ ישיבה חדשה</button>
+    <span id="conn" class="conn">מתחבר…</span>
+  </div>
+
+  <h2 class="sec"><i>1</i>נוכחות</h2>
+  <p class="hint">לחצו על השם שלכם כדי לסמן נוכחות.</p>
+  <div class="panel">
+    <div id="att" class="chips"></div>
+    <div class="attline" id="attline">—</div>
+  </div>
+
+  <h2 class="sec"><i>2</i>סבב עדכונים</h2>
+  <div class="callout">
+    <div class="ic">🔒</div>
+    <div class="tx">
+      <b>חשוב — סעיפים רגישים.</b>
+      המסמך הזה מופץ לכלל צוות הפנימייה. כל סעיף שנוגע לאיש צוות מסוים, לחניך מסוים בשמו,
+      למצב רפואי, רגשי או משמעתי — <b>סמנו אותו "רגיש"</b>.
+      <span class="sm">סעיף מסומן נצבע באדום, נשאר להנהלה בלבד ולא ייכנס לעדכון שמופץ לצוות. בספק — לסמן.</span>
+    </div>
+  </div>
+  <p class="hint">כותרת קצרה מספיקה. אפשר להוסיף כמה סעיפים שרוצים.</p>
+  <div id="roles" class="rgrid"></div>
+
+  <h2 class="sec"><i>3</i>מעקב משימות מהפורום הקודם</h2>
+  <p class="hint">סמנו סטטוס לכל משימה.</p>
+  <div class="tblwrap"><table class="tbl"><thead><tr>
+    <th class="c1">#</th><th>משימה</th><th class="c2">אחריות</th>
+    <th class="c3">יעד</th><th class="c4">סטטוס</th>
+  </tr></thead><tbody id="fu"><tr><td colspan="5" class="empty">טוען…</td></tr></tbody></table></div>
+
+  <h2 class="sec"><i>4</i>משימות חדשות</h2>
+  <p class="hint">מה, על מי, עד מתי.</p>
+  <div class="panel">
+    <div id="tasks"></div>
+    <div class="newrow">
+      <input class="t" id="nt" placeholder="המשימה">
+      <input id="nw" placeholder="אחריות">
+      <input id="nd" placeholder="יעד">
+      <button id="nb">הוסף</button>
+    </div>
+  </div>
+
+  <h2 class="sec"><i>5</i>ארכיון — עדכונים לצוות</h2>
+  <p class="hint">כל העדכונים לצוות על הנעשה בפורום מוביל, לפי שנה וחודש.</p>
+  <div id="arch"><div class="empty">טוען…</div></div>
+  <div id="archAdd" class="newrow" hidden>
+    <input class="t" id="au" placeholder="קישור למסמך (https://…)">
+    <input id="ad" placeholder="תאריך — 17.12.2026">
+    <button id="ab">הוסף לארכיון</button>
+  </div>
+
+  <footer class="ft">
+    פרוטוקול חי · פורום מוביל · פנימיית מבואות ים — נשמר אוטומטית לכולם
+  </footer>
+</div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

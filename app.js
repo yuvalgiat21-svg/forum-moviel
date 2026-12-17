@@ -1,0 +1,397 @@
+import { firebaseConfig, ROLES } from "./config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {
+  getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider,
+  signInAnonymously, signOut, setPersistence, browserLocalPersistence
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot,
+  getDoc, getDocs, query, orderBy, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const app  = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const fdb  = getFirestore(app);
+
+const $  = id => document.getElementById(id);
+const MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
+const ST = [["done","✅"],["prog","🟡"],["no","❌"]];
+
+let me = null;
+let meetingId = null, unsubs = [];
+let mem = {}, fu = [], tsk = [], arch = [];
+
+/* =================== כניסה =================== */
+function gateErr(msg){ const e=$("gateErr"); e.textContent=msg; e.hidden=!msg; }
+
+$("btnGoogle").onclick = async () => {
+  gateErr("");
+  try{
+    await setPersistence(auth, browserLocalPersistence);
+    const p = new GoogleAuthProvider();
+    p.setCustomParameters({ prompt: "select_account" });
+    await signInWithPopup(auth, p);
+  }catch(e){
+    gateErr(e?.code === "auth/popup-blocked"
+      ? "הדפדפן חסם את חלון הכניסה. אפשרו חלונות קופצים לאתר הזה."
+      : "ההתחברות נכשלה. נסו שוב.");
+  }
+};
+
+$("btnCode").onclick = enterWithCode;
+$("code").addEventListener("keydown", e => { if(e.key === "Enter") enterWithCode(); });
+
+async function enterWithCode(){
+  const code = $("code").value.trim();
+  if(!code){ gateErr("צריך להזין קוד."); return; }
+  gateErr("");
+  $("btnCode").disabled = true;
+  try{
+    await setPersistence(auth, browserLocalPersistence);
+    if(!auth.currentUser) await signInAnonymously(auth);
+    const uid = auth.currentUser.uid;
+    // הכתיבה הזו מצליחה רק אם הקוד נכון — הבדיקה בצד השרת
+    await setDoc(doc(fdb, "access", uid), { code, at: Date.now() });
+    boot();
+  }catch(e){
+    gateErr("הקוד שגוי.");
+    $("code").value = "";
+  }finally{ $("btnCode").disabled = false; }
+}
+
+$("btnOut").onclick = async () => { await signOut(auth); location.reload(); };
+
+onAuthStateChanged(auth, async u => {
+  if(!u){ $("gate").hidden = false; $("app").hidden = true; return; }
+  me = u;
+  if(u.isAnonymous){
+    const snap = await getDoc(doc(fdb, "access", u.uid)).catch(() => null);
+    if(!snap || !snap.exists()){ $("gate").hidden = false; $("app").hidden = true; return; }
+  }
+  boot();
+});
+
+/* =================== עלייה =================== */
+async function boot(){
+  $("gate").hidden = true;
+  $("app").hidden = false;
+  $("who").textContent = me.isAnonymous ? "נכנסת עם קוד" : (me.displayName || me.email || "");
+  // ההרשאות נאכפות בצד השרת. הכפתורים גלויים, ומי שאינו מורשה מקבל הודעה.
+  $("btnNew").hidden = false;
+  $("archAdd").hidden = false;
+  drawRoles();
+  await loadMeetings();
+  watchArchive();
+}
+
+async function loadMeetings(){
+  let snap;
+  try{
+    snap = await getDocs(query(collection(fdb,"meetings"), orderBy("date","desc")));
+  }catch(e){ $("conn").textContent = "אין גישה לנתונים"; return; }
+  const list = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+  if(!list.length){
+    $("conn").textContent = "עדיין לא נפתחה ישיבה — לחצו על \"ישיבה חדשה\"";
+    return;
+  }
+  const sel = $("msel");
+  sel.innerHTML = "";
+  for(const m of list){
+    const o = document.createElement("option");
+    o.value = m.id; o.textContent = m.title || m.id;
+    sel.appendChild(o);
+  }
+  sel.onchange = () => openMeeting(sel.value);
+  openMeeting(list[0].id);
+}
+
+$("btnNew").onclick = () => newMeeting();
+
+async function newMeeting(){
+  try{
+  const d = new Date();
+  const dd = d.getDate(), mm = d.getMonth()+1, yy = d.getFullYear();
+  const id = `${yy}-${String(mm).padStart(2,"0")}-${String(dd).padStart(2,"0")}`;
+  const title = `פורום מוביל · ${dd}.${mm}.${yy}`;
+  await setDoc(doc(fdb,"meetings",id), { title, date:id, createdAt:Date.now() }, { merge:true });
+  // העתקת המשימות החדשות של הישיבה הקודמת למעקב של החדשה
+  try{
+    const prev = await getDocs(query(collection(fdb,"meetings"), orderBy("date","desc")));
+    const before = prev.docs.map(x => x.id).filter(x => x !== id)[0];
+    if(before){
+      const ts = await getDocs(collection(fdb,`meetings/${before}/tasks`));
+      let n = 0;
+      for(const t of ts.docs){
+        const v = t.data(); n++;
+        await setDoc(doc(fdb,`meetings/${id}/followup/${t.id}`),
+          { n, title:v.title||"", who:v.who||"", due:v.due||"", status:"" });
+      }
+    }
+  }catch(e){ /* אין קודמת — בסדר */ }
+  await loadMeetings();
+  }catch(e){ alert("רק נועם או יובל יכולים לפתוח ישיבה חדשה."); }
+}
+
+function openMeeting(id){
+  if(meetingId === id) return;
+  meetingId = id;
+  $("msel").value = id;
+  for(const u of unsubs){ try{ u(); }catch(e){} }
+  unsubs = [];
+  mem = {}; fu = []; tsk = [];
+  drawAtt(); drawRoles(); drawTasks();
+
+  const base = `meetings/${id}`;
+  unsubs.push(onSnapshot(collection(fdb,`${base}/members`), s => {
+    mem = {}; s.forEach(d => mem[d.id] = d.data());
+    drawAtt(); drawRoles();
+    $("conn").textContent = "מחובר · נשמר אוטומטית";
+  }, () => $("conn").textContent = "שגיאת חיבור"));
+  unsubs.push(onSnapshot(collection(fdb,`${base}/followup`), s => {
+    fu = s.docs.map(d => ({ id:d.id, ...d.data() })); drawFu();
+  }));
+  unsubs.push(onSnapshot(collection(fdb,`${base}/tasks`), s => {
+    tsk = s.docs.map(d => ({ id:d.id, ...d.data() })); drawTasks();
+  }));
+}
+
+/* =================== נוכחות =================== */
+function drawAtt(){
+  const box = $("att");
+  if(!box.dataset.built){
+    for(const r of ROLES){
+      const b = document.createElement("button");
+      b.className = "chip"; b.type = "button"; b.dataset.id = r.id;
+      b.textContent = r.name.split(" ")[0];
+      b.setAttribute("aria-pressed","false");
+      b.onclick = () => save(r.id, { ...(mem[r.id]||{}), present: !(mem[r.id]||{}).present });
+      box.appendChild(b);
+    }
+    box.dataset.built = "1";
+  }
+  const here = [], away = [];
+  for(const b of box.children){
+    const on = !!(mem[b.dataset.id]||{}).present;
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    (on ? here : away).push(b.textContent);
+  }
+  const line = $("attline");
+  line.textContent = "";
+  if(!here.length){ line.textContent = "—"; return; }
+  const b = document.createElement("b"); b.textContent = "נוכחים: ";
+  line.appendChild(b);
+  line.appendChild(document.createTextNode(
+    here.join(", ") + (away.length ? "  (" + away.join(", ") + ")" : "")
+  ));
+}
+
+/* =================== כרטיסים =================== */
+function autoGrow(ta){ ta.style.height = "auto"; ta.style.height = (ta.scrollHeight + 2) + "px"; }
+
+function itemNode(id, idx, it){
+  const d = document.createElement("div");
+  d.className = "it" + (it.s ? " sens" : "");
+  const ta = document.createElement("textarea");
+  ta.value = it.t || ""; ta.rows = 2; ta.placeholder = "מה לכתוב בעדכון…";
+  const row = document.createElement("div"); row.className = "row";
+  const lb = document.createElement("label"); lb.className = "lbl";
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.s;
+  lb.append(cb, document.createTextNode("רגיש — להנהלה בלבד"));
+  const del = document.createElement("button");
+  del.className = "del"; del.type = "button"; del.textContent = "מחק";
+  row.append(lb, del); d.append(ta, row);
+  requestAnimationFrame(() => autoGrow(ta));
+  return d;
+}
+
+function drawRoles(){
+  const host = $("roles");
+  for(const r of ROLES){
+    let c = host.querySelector(`[data-r="${r.id}"]`);
+    if(!c){
+      c = document.createElement("section");
+      c.className = "rc"; c.dataset.r = r.id;
+      c.style.setProperty("--ac", r.color);
+      const hd = document.createElement("div"); hd.className = "hd";
+      const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = r.name;
+      const wh = document.createElement("span"); wh.className = "who2"; wh.textContent = r.role;
+      hd.append(nm, wh);
+      const body = document.createElement("div"); body.className = "body";
+      const add = document.createElement("button");
+      add.className = "add"; add.type = "button"; add.textContent = "+ הוסף סעיף";
+      add.onclick = () => {
+        const m = mem[r.id] || {};
+        const items = (m.items || []).slice();
+        items.push({ t:"", s:false });
+        save(r.id, { ...m, items });
+      };
+      body.appendChild(add);
+      c.append(hd, body);
+      host.appendChild(c);
+    }
+    const body = c.querySelector(".body"), add = body.querySelector(".add");
+    const items = (mem[r.id] || {}).items || [];
+    const nodes = [...body.querySelectorAll(".it")];
+    for(let i = 0; i < items.length; i++){
+      let n = nodes[i];
+      if(!n){ n = itemNode(r.id, i, items[i]); body.insertBefore(n, add); }
+      const ta = n.querySelector("textarea"), cb = n.querySelector("input[type=checkbox]");
+      if(document.activeElement !== ta && ta.value !== (items[i].t || "")){
+        ta.value = items[i].t || ""; autoGrow(ta);
+      }
+      if(cb.checked !== !!items[i].s){
+        cb.checked = !!items[i].s; n.classList.toggle("sens", cb.checked);
+      }
+      ta.oninput = () => { autoGrow(ta); queue(r.id, i, { t: ta.value }); };
+      cb.onchange = () => { n.classList.toggle("sens", cb.checked); queue(r.id, i, { s: cb.checked }); };
+      n.querySelector(".del").onclick = () => {
+        const m = mem[r.id] || {};
+        const a = (m.items || []).slice(); a.splice(i, 1);
+        save(r.id, { ...m, items: a });
+      };
+    }
+    for(let i = items.length; i < nodes.length; i++) nodes[i].remove();
+  }
+}
+
+/* =================== שמירה =================== */
+const timers = {};
+function queue(id, idx, patch){
+  clearTimeout(timers[id]);
+  const m = mem[id] || {};
+  const items = (m.items || []).slice();
+  items[idx] = { ...(items[idx] || { t:"", s:false }), ...patch };
+  mem[id] = { ...m, items };
+  timers[id] = setTimeout(() => save(id, mem[id]), 550);
+}
+function save(id, data){
+  mem[id] = data;
+  if(!meetingId) return;
+  const { items = [], present = false } = data;
+  setDoc(doc(fdb, `meetings/${meetingId}/members/${id}`), { items, present, at: Date.now() })
+    .catch(() => $("conn").textContent = "השמירה נכשלה");
+  drawAtt();
+}
+
+/* =================== מעקב משימות =================== */
+function drawFu(){
+  const tb = $("fu");
+  tb.textContent = "";
+  if(!fu.length){
+    const tr = document.createElement("tr"), td = document.createElement("td");
+    td.colSpan = 5; td.className = "empty"; td.textContent = "אין משימות מהפורום הקודם.";
+    tr.appendChild(td); tb.appendChild(tr); return;
+  }
+  fu.sort((a,b) => (a.n||0) - (b.n||0));
+  for(const r of fu){
+    const tr = document.createElement("tr");
+    const cell = (txt, cls) => {
+      const td = document.createElement("td");
+      td.textContent = txt == null ? "" : String(txt);
+      if(cls) td.className = cls; return td;
+    };
+    const td5 = document.createElement("td");
+    const box = document.createElement("div"); box.className = "sts";
+    for(const [k, em] of ST){
+      const b = document.createElement("button"); b.type = "button"; b.textContent = em;
+      b.setAttribute("aria-pressed", r.status === k ? "true" : "false");
+      b.onclick = () => setDoc(
+        doc(fdb, `meetings/${meetingId}/followup/${r.id}`),
+        { n:r.n, title:r.title, who:r.who, due:r.due, status: r.status === k ? "" : k }
+      );
+      box.appendChild(b);
+    }
+    td5.appendChild(box);
+    tr.append(cell(r.n,"w"), cell(r.title), cell(r.who,"w"), cell(r.due,"w"), td5);
+    tb.appendChild(tr);
+  }
+}
+
+/* =================== משימות חדשות =================== */
+function drawTasks(){
+  const h = $("tasks"); h.textContent = "";
+  if(!tsk.length){
+    const d = document.createElement("div"); d.className = "empty";
+    d.textContent = "עדיין אין משימות חדשות."; h.appendChild(d); return;
+  }
+  for(const t of tsk){
+    const d = document.createElement("div"); d.className = "tsk";
+    const a = document.createElement("div"); a.className = "tt"; a.textContent = t.title || "";
+    const m = document.createElement("div"); m.className = "mt";
+    m.textContent = [t.who, t.due].filter(Boolean).join(" · ");
+    const x = document.createElement("button"); x.className = "del"; x.type = "button";
+    x.textContent = "מחק";
+    x.onclick = () => deleteDoc(doc(fdb, `meetings/${meetingId}/tasks/${t.id}`));
+    d.append(a, m, x); h.appendChild(d);
+  }
+}
+function addTask(){
+  const t = $("nt").value.trim(); if(!t || !meetingId) return;
+  setDoc(doc(fdb, `meetings/${meetingId}/tasks/t${Date.now()}`), {
+    title: t, who: $("nw").value.trim(), due: $("nd").value.trim(), at: Date.now()
+  });
+  $("nt").value = ""; $("nw").value = ""; $("nd").value = ""; $("nt").focus();
+}
+$("nb").onclick = addTask;
+for(const i of ["nt","nw","nd"])
+  $(i).addEventListener("keydown", e => { if(e.key === "Enter") addTask(); });
+
+/* =================== ארכיון =================== */
+function watchArchive(){
+  onSnapshot(collection(fdb,"archive"), s => {
+    arch = s.docs.map(d => ({ id:d.id, ...d.data() }));
+    drawArch();
+  }, () => {});
+}
+function drawArch(){
+  const host = $("arch"); host.textContent = "";
+  if(!arch.length){
+    const d = document.createElement("div"); d.className = "empty";
+    d.textContent = "הארכיון ריק."; host.appendChild(d); return;
+  }
+  const by = {};
+  for(const a of arch){
+    const y = a.y|0, m = a.m|0;
+    by[y] = by[y] || {};
+    by[y][m] = (by[y][m] || []).concat(a);
+  }
+  const years = Object.keys(by).map(Number).sort((a,b) => b-a);
+  years.forEach((y, yi) => {
+    const det = document.createElement("details"); det.className = "yr";
+    if(yi === 0) det.open = true;
+    const sum = document.createElement("summary");
+    sum.appendChild(document.createTextNode(String(y)));
+    const ct = document.createElement("span"); ct.className = "ct";
+    ct.textContent = Object.values(by[y]).reduce((a,b) => a + b.length, 0) + " עדכונים";
+    sum.appendChild(ct); det.appendChild(sum);
+    const pad = document.createElement("div"); pad.className = "mo";
+    for(const m of Object.keys(by[y]).map(Number).sort((a,b) => b-a)){
+      const h = document.createElement("h4"); h.textContent = MONTHS[m-1] || ("חודש " + m);
+      pad.appendChild(h);
+      for(const a of by[y][m].sort((x,z) => (z.d|0) - (x.d|0))){
+        const el = document.createElement("a"); el.className = "doc";
+        el.target = "_blank"; el.rel = "noopener";
+        if(String(a.url||"").startsWith("https://")) el.href = a.url;
+        const dt = document.createElement("span"); dt.className = "dt";
+        dt.textContent = (a.d|0) + "." + (a.m|0);
+        const nm = document.createElement("span"); nm.className = "nm2";
+        nm.textContent = a.title || "עדכון לצוות";
+        const go = document.createElement("span"); go.className = "go"; go.textContent = "פתח ↗";
+        el.append(dt, nm, go); pad.appendChild(el);
+      }
+    }
+    det.appendChild(pad); host.appendChild(det);
+  });
+}
+$("ab").onclick = async () => {
+  const url = $("au").value.trim(), d = $("ad").value.trim();
+  const m = d.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if(!url.startsWith("https://") || !m){ alert("קישור https ותאריך בפורמט 17.12.2026"); return; }
+  const [, dd, mm, yy] = m;
+  try{
+    await setDoc(doc(fdb, `archive/a${yy}${mm.padStart(2,"0")}${dd.padStart(2,"0")}`), {
+      y:+yy, m:+mm, d:+dd, url, title:"עדכון לצוות על הנעשה בישיבת פורום מוביל"
+    });
+    $("au").value = ""; $("ad").value = "";
+  }catch(e){ alert("רק נועם או יובל יכולים לערוך את הארכיון."); }
+};
