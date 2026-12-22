@@ -1,4 +1,6 @@
 import { firebaseConfig, ROLES } from "./config.js";
+import { createProtocolUI } from "./protocol.js";
+import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider,
@@ -20,6 +22,45 @@ const ST = [["done","✅"],["prog","🟡"],["no","❌"]];
 let me = null;
 let meetingId = null, unsubs = [];
 let mem = {}, fu = [], tsk = [], arch = [];
+let proto = null, apprs = {}, meRole = null, meetingsList = [];
+const DEMO = new URLSearchParams(location.search).has("demo");
+const WANT = new URLSearchParams(location.search).get("m");
+
+/* =================== פרוטוקול ואישורים =================== */
+const pui = createProtocolUI($("protoBox"), {
+  roles: ROLES,
+  openMeeting: id => openMeeting(id),
+  approve: async (roleId, data) => {
+    if(DEMO){ window.__demoApprove(roleId, data); return; }
+    if(!meetingId || !proto) throw new Error("no protocol");
+    await setDoc(doc(fdb, `meetings/${meetingId}/approvals/${roleId}`), {
+      ok: !!data.ok, comment: String(data.comment || "").slice(0, 2000),
+      ...(data.sig ? { sig: data.sig } : {}), ...(data.proxy ? { proxy: true } : {}),
+      ver: proto.ver || 1, at: Date.now(), by: (me && me.email) || ""
+    });
+  },
+  markApproved: async () => {
+    if(DEMO) return;
+    await setDoc(doc(fdb, "meetings", meetingId), { approved: true, approvedAt: Date.now() }, { merge: true });
+    const m = meetingsList.find(x => x.id === meetingId); if(m) m.approved = true;
+    pui.update({ approvedList: meetingsList.filter(x => x.approved) });
+  },
+});
+function meInfo(){
+  return { role: meRole, admin: meRole === "yuval" || meRole === "noam",
+    anon: !!(me && me.isAnonymous), email: (me && me.email) || "" };
+}
+async function whoAmI(){
+  meRole = null;
+  if(!me || me.isAnonymous || !me.email) return;
+  try{
+    const s = await getDoc(doc(fdb, "config", "people"));
+    const ppl = s.exists() ? s.data() : {};
+    const em = me.email.toLowerCase();
+    for(const [k, v] of Object.entries(ppl)) if(String(v).toLowerCase() === em) meRole = k;
+  }catch(e){ /* אין הרשאה — צפייה בלבד */ }
+}
+
 
 /* =================== כניסה =================== */
 function gateErr(msg){ const e=$("gateErr"); e.textContent=msg; e.hidden=!msg; }
@@ -61,7 +102,7 @@ async function enterWithCode(){
 
 $("btnOut").onclick = async () => { await signOut(auth); location.reload(); };
 
-onAuthStateChanged(auth, async u => {
+if(DEMO) runDemo(); else onAuthStateChanged(auth, async u => {
   if(!u){ $("gate").hidden = false; $("app").hidden = true; return; }
   me = u;
   if(u.isAnonymous){
@@ -80,6 +121,8 @@ async function boot(){
   $("btnNew").hidden = false;
   $("archAdd").hidden = false;
   drawRoles();
+  await whoAmI();
+  pui.update({ me: meInfo() });
   await loadMeetings();
   watchArchive();
 }
@@ -90,6 +133,8 @@ async function loadMeetings(){
     snap = await getDocs(query(collection(fdb,"meetings"), orderBy("date","desc")));
   }catch(e){ $("conn").textContent = "אין גישה לנתונים"; return; }
   const list = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+  meetingsList = list;
+  pui.update({ approvedList: list.filter(m => m.approved) });
   if(!list.length){
     $("conn").textContent = "עדיין לא נפתחה ישיבה — לחצו על \"ישיבה חדשה\"";
     return;
@@ -102,7 +147,8 @@ async function loadMeetings(){
     sel.appendChild(o);
   }
   sel.onchange = () => openMeeting(sel.value);
-  openMeeting(list[0].id);
+  openMeeting(list.some(m => m.id === WANT) ? WANT : list[0].id);
+  if(WANT && location.hash === "#proto") setTimeout(() => $("proto").scrollIntoView(), 300);
 }
 
 $("btnNew").onclick = () => newMeeting();
@@ -139,7 +185,9 @@ function openMeeting(id){
   for(const u of unsubs){ try{ u(); }catch(e){} }
   unsubs = [];
   mem = {}; fu = []; tsk = [];
+  proto = null; apprs = {};
   drawAtt(); drawRoles(); drawTasks();
+  pui.reset(); pui.update({ proto: null, approvals: {} });
 
   const base = `meetings/${id}`;
   unsubs.push(onSnapshot(collection(fdb,`${base}/members`), s => {
@@ -153,6 +201,12 @@ function openMeeting(id){
   unsubs.push(onSnapshot(collection(fdb,`${base}/tasks`), s => {
     tsk = s.docs.map(d => ({ id:d.id, ...d.data() })); drawTasks();
   }));
+  unsubs.push(onSnapshot(doc(fdb,`${base}/protocol/main`), s => {
+    proto = s.exists() ? s.data() : null; pui.update({ proto });
+  }, () => pui.update({ proto: null })));
+  unsubs.push(onSnapshot(collection(fdb,`${base}/approvals`), s => {
+    apprs = {}; s.forEach(d => apprs[d.id] = d.data()); pui.update({ approvals: apprs });
+  }, () => {}));
 }
 
 /* =================== נוכחות =================== */
@@ -395,3 +449,24 @@ $("ab").onclick = async () => {
     $("au").value = ""; $("ad").value = "";
   }catch(e){ alert("רק נועם או יובל יכולים לערוך את הארכיון."); }
 };
+
+/* =================== מצב הדגמה (?demo=1&as=danit) — בלי Firebase =================== */
+function runDemo(){
+  $("gate").hidden = true; $("app").hidden = false;
+  const b = document.createElement("div"); b.className = "demo-banner";
+  b.textContent = "מצב הדגמה — נתונים מומצאים, שום דבר לא נשמר";
+  document.body.prepend(b);
+  const as = new URLSearchParams(location.search).get("as") || "danit";
+  $("who").textContent = "הדגמה: " + ((ROLES.find(r => r.id === as) || {}).name || as);
+  $("conn").textContent = "הדגמה";
+  drawRoles(); drawAtt();
+  const D = demoProtocol(new URLSearchParams(location.search).get("stage") || "team");
+  proto = D.proto; apprs = D.approvals; meetingId = "demo";
+  const store = { proto, approvals: apprs };
+  const up = () => pui.update({ proto: store.proto, approvals: { ...store.approvals } });
+  pui.update({ me: { role: as, admin: as === "yuval" || as === "noam", anon: as === "anon", email: as === "anon" ? "" : "demo" },
+    approvedList: [{ id: "demo", date: D.proto.doc.date, title: D.proto.doc.title }] });
+  // במצב הדגמה הפעולות נשמרות רק בזיכרון
+  window.__demoApprove = (roleId, data) => { store.approvals[roleId] = { ...data, ver: store.proto.ver, at: Date.now() }; up(); };
+  up();
+}

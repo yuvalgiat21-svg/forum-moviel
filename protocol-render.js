@@ -1,0 +1,119 @@
+// ===================================================================
+//  הצגת מסמך הפרוטוקול — משותף לאתר ולכלי ההפקה (PDF) של Claude.
+//  אין כאן תוכן ישיבות: התוכן נשמר רק ב-Firestore.
+//  staff=true → גרסת הצוות: בלי סעיפים שסומנו "רגיש".
+// ===================================================================
+
+export const esc = s => String(s == null ? "" : s)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+const keep = (staff) => p => p && String(p.t || "").trim() && !(staff && p.s);
+const sensTag = (p, staff) => (!staff && p.s) ? ' <span class="pr-sens">🔒 להנהלה בלבד</span>' : "";
+
+export function heDate(iso){
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${+m[3]}.${+m[2]}.${m[1]}` : String(iso || "");
+}
+
+/** doc = המסמך שבנה Claude; roles = ROLES מ-config.js */
+export function renderProtocol(doc, roles, { staff = false } = {}){
+  if(!doc) return "";
+  const R = Object.fromEntries(roles.map(r => [r.id, r]));
+  const nm = id => (R[id] ? R[id].name : id);
+  const k = keep(staff);
+  let h = "";
+
+  h += `<div class="pr-head"><div class="pr-ttl">${esc(doc.title || "פרוטוקול פורום מוביל")}</div>`;
+  h += `<div class="pr-meta">${esc(heDate(doc.date))}${staff ? " · גרסה להפצה לצוות" : " · גרסה מלאה להנהלה"}</div></div>`;
+
+  if((doc.present || []).length){
+    h += `<p class="pr-att"><b>נוכחים:</b> ${esc(doc.present.map(nm).join(", "))}`;
+    if((doc.absent || []).length) h += ` · <b>לא נכחו:</b> ${esc(doc.absent.map(nm).join(", "))}`;
+    h += `</p>`;
+  }
+  if(doc.summary) h += `<div class="pr-sum">${esc(doc.summary).replace(/\n/g, "<br>")}</div>`;
+
+  const secs = (doc.sections || []).map(s => ({ ...s, points: (s.points || []).filter(k) }))
+    .filter(s => s.points.length || (s.title && !s.role));
+  if(secs.length){
+    h += `<h3 class="pr-h">סבב עדכונים</h3>`;
+    for(const s of secs){
+      const r = R[s.role];
+      const col = r ? r.color : "#8E033C";
+      h += `<section class="pr-sec" style="--ac:${esc(col)}"><div class="pr-who">${esc(s.title || nm(s.role))}`;
+      if(r) h += ` <span>${esc(r.role)}</span>`;
+      h += `</div><ul>`;
+      for(const p of s.points) h += `<li>${esc(p.t)}${sensTag(p, staff)}</li>`;
+      h += `</ul></section>`;
+    }
+  }
+
+  const dec = (doc.decisions || []).filter(k);
+  if(dec.length){
+    h += `<h3 class="pr-h">החלטות</h3><ol class="pr-dec">`;
+    for(const p of dec) h += `<li>${esc(p.t)}${sensTag(p, staff)}</li>`;
+    h += `</ol>`;
+  }
+
+  const tasks = (doc.tasks || []).filter(t => t && String(t.t || "").trim() && !(staff && t.s));
+  if(tasks.length){
+    h += `<h3 class="pr-h">משימות</h3><table class="pr-tbl"><thead><tr><th>#</th><th>משימה</th><th>אחריות</th><th>יעד</th></tr></thead><tbody>`;
+    tasks.forEach((t, i) => {
+      h += `<tr><td>${i + 1}</td><td>${esc(t.t)}${sensTag(t, staff)}</td><td>${esc(t.who)}</td><td>${esc(t.due)}</td></tr>`;
+    });
+    h += `</tbody></table>`;
+  }
+
+  const fu = (doc.followup || []).filter(t => t && String(t.t || "").trim() && !(staff && t.s));
+  if(fu.length){
+    const ST = { done: "✅ בוצע", prog: "🟡 בתהליך", no: "❌ לא בוצע" };
+    h += `<h3 class="pr-h">מעקב משימות מהפורום הקודם</h3><table class="pr-tbl"><thead><tr><th>#</th><th>משימה</th><th>אחריות</th><th>סטטוס</th></tr></thead><tbody>`;
+    fu.forEach((t, i) => {
+      h += `<tr><td>${i + 1}</td><td>${esc(t.t)}${t.note ? `<div class="pr-note">${esc(t.note)}</div>` : ""}</td><td>${esc(t.who)}</td><td>${esc(ST[t.status] || t.status || "")}</td></tr>`;
+    });
+    h += `</tbody></table>`;
+  }
+
+  if(doc.next) h += `<p class="pr-next"><b>הישיבה הבאה:</b> ${esc(doc.next)}</p>`;
+  return h;
+}
+
+/** שורת אישורים לתחתית המסמך המודפס */
+export function renderSignoff(approvals, roles, proto){
+  const R = Object.fromEntries(roles.map(r => [r.id, r]));
+  const a = approvals || {};
+  let h = `<div class="pr-sign">`;
+  const y = a.yuval, n = a.noam;
+  if(y && y.ok) h += `<div><b>אושר ע״י ${esc(R.yuval ? R.yuval.name : "")}</b> · ${esc(new Date(y.at).toLocaleDateString("he-IL"))}</div>`;
+  if(n && n.ok){
+    h += `<div><b>נחתם ואושר להפצה ע״י ${esc(R.noam ? R.noam.name : "")}, ${esc(R.noam ? R.noam.role : "")}</b> · ${esc(new Date(n.at).toLocaleDateString("he-IL"))}`;
+    if(n.sig && /^data:image\/png;base64,/.test(n.sig)) h += `<br><img class="pr-sigimg" src="${n.sig}" alt="חתימה">`;
+    h += `</div>`;
+  }
+  return h + `</div>`;
+}
+
+/** עיצוב המסמך — גם באתר וגם בהדפסה */
+export const PROTOCOL_CSS = `
+.pr-doc{font-family:Heebo,system-ui,sans-serif;color:#2A2225;line-height:1.6;text-align:justify}
+.pr-head{border-bottom:3px solid #8E033C;padding-bottom:8px;margin-bottom:12px}
+.pr-ttl{font-size:21px;font-weight:800;color:#8E033C}
+.pr-meta{font-size:13px;color:#6A6064}
+.pr-att{font-size:14px;margin:8px 0}
+.pr-sum{background:#FBF7F5;border-right:4px solid #FC5028;border-radius:8px;padding:10px 13px;margin:10px 0;font-size:14.5px}
+.pr-h{font-size:16px;font-weight:800;color:#8E033C;margin:18px 0 8px}
+.pr-sec{border-right:4px solid var(--ac);padding:2px 12px 2px 0;margin:0 0 12px;break-inside:avoid}
+.pr-who{font-weight:800;color:var(--ac);font-size:15px}
+.pr-who span{font-weight:400;color:#8C8488;font-size:12.5px}
+.pr-sec ul,.pr-dec{padding-right:20px;margin:4px 0;font-size:14.5px}
+.pr-sec li,.pr-dec li{margin:3px 0}
+.pr-sens{display:inline-block;font-size:11.5px;font-weight:700;color:#C0252B;background:rgba(192,37,43,.1);border-radius:999px;padding:0 7px;margin-right:4px;white-space:nowrap}
+.pr-tbl{width:100%;border-collapse:collapse;font-size:13.5px;margin:4px 0 8px;text-align:right}
+.pr-tbl th{background:#8E033C;color:#fff;padding:6px 8px;font-size:12.5px}
+.pr-tbl td{padding:6px 8px;border-bottom:1px solid #E8E0E3;vertical-align:top}
+.pr-note{font-size:12.5px;color:#6A6064}
+.pr-next{margin-top:14px;font-size:14px}
+.pr-sign{margin-top:22px;padding-top:10px;border-top:1px solid #E8E0E3;font-size:13.5px;display:flex;flex-direction:column;gap:6px}
+.pr-sigimg{height:64px;margin-top:4px}
+`;
