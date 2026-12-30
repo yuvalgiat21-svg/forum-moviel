@@ -1,6 +1,6 @@
 // ===================================================================
 //  פרוטוקול ואישורים — הסעיף שבו הפרוטוקול הסופי עובר סבב אישורים.
-//  Claude בונה את המסמך מהרישומים ומהתמלול ושומר ב-meetings/<id>/protocol/main.
+//  Claude בונה את המסמך מהרישומים של המשתתפים ושומר ב-meetings/<id>/protocol/main.
 //  כאן: הצגה, שעון של שעתיים, אישורי הצוות, אישור יובל, חתימת נועם.
 //  הקובץ לא יודע כלום על Firebase: app.js מעביר נתונים ופעולות.
 // ===================================================================
@@ -55,7 +55,7 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
     const st = state();
     if(!st){
       host.innerHTML = `<div class="panel pr-empty">עוד אין פרוטוקול לישיבה הזו.<br>
-        <span>אחרי הישיבה יובל מעלה את התמלול, Claude מחבר אותו לרישומים שלכם, והפרוטוקול יופיע כאן לאישור.</span></div>`
+        <span>אחרי הישיבה הרישומים של כולם מחוברים לפרוטוקול אחד, והוא יופיע כאן לאישור.</span></div>`
         + approvedHtml();
       bindApproved();
       return;
@@ -79,7 +79,7 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
       h += `<div class="pr-clock"><div class="pr-clk-n" id="prClk">${left(p.deadline - Date.now())}</div>
         <div class="pr-clk-t">נשאר לסבב הצוות. מי שלא מגיב/ה עד הסוף — נחשב/ת כמאשר/ת.</div></div>`;
     }else if(stage === "done"){
-      const sent = p.sentAt ? ` · נשלח לצוות במייל ב-${esc(new Date(p.sentAt).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" }))}` : " · ממתין לשליחה לצוות במייל";
+      const sent = p.sentAt ? ` · נשלח לצוות ב-${esc(new Date(p.sentAt).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" }))}` : " · ממתין לשליחה לצוות";
       h += `<div class="pr-done">✅ הפרוטוקול אושר ונחתם${sent}</div>`;
     }
 
@@ -116,7 +116,7 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
       </div>
       <button type="button" class="pr-print" id="prPrint">🖨️ הדפסה / PDF</button>
     </div>`;
-    if(view === "staff") h += `<p class="hint">כך ייראה המייל לצוות: בלי הסעיפים שסומנו "רגיש".</p>`;
+    if(view === "staff") h += `<p class="hint">כך ייראה הפרוטוקול לצוות: בלי הסעיפים שסומנו "רגיש".</p>`;
     h += `<div class="pr-paper"><div class="pr-doc" id="prDoc">${renderProtocol(p.doc, roles, { staff: view === "staff" })}${renderSignoff(S.approvals, roles, p)}</div></div>`;
     if((p.ver || 1) > 1) h += `<p class="pr-ver">גרסה ${p.ver} של המסמך · אישורים שניתנו לגרסה קודמת צריך לתת מחדש.</p>`;
     h += approvedHtml();
@@ -140,7 +140,6 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
     const { stage, cur, team } = st;
     const box = (title, body) => `<div class="pr-act"><div class="pr-act-t">${title}</div>${body}</div>`;
     const note = `<textarea id="prCmt" rows="2" placeholder="הערה או תיקון (לא חובה לאישור)"></textarea>`;
-    if(me.anon) return `<p class="pr-info">נכנסת עם קוד. כדי לאשר צריך להיכנס עם חשבון הגוגל שלך (כפתור "יציאה" ואז "כניסה עם חשבון גוגל").</p>`;
     if(!me.role) return S.me.email ? `<p class="pr-info">החשבון הזה לא משויך לאחד מחברי הפורום, ולכן אפשר רק לצפות.</p>` : "";
     const r = me.role, mine = cur(r);
 
@@ -163,7 +162,7 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
         `<div class="pr-padw"><canvas id="prPad" width="600" height="180" aria-label="משטח חתימה"></canvas>
          <button type="button" class="pr-lnk" id="prClr">ניקוי</button></div>
          <div class="pr-btns"><button type="button" class="pr-ok" data-act="sign">✍️ חתימה ואישור להפצה</button></div>
-         <div class="pr-why">אחרי החתימה הפרוטוקול נשלח במייל לכל צוות הפנימייה, בגרסה בלי הסעיפים הרגישים.</div>`);
+         <div class="pr-why">אחרי החתימה הפרוטוקול נשלח לכל צוות הפנימייה, בגרסה בלי הסעיפים הרגישים.</div>`);
       return `<p class="pr-info">✅ חתמת ואישרת להפצה.</p>`;
     }
     return "";

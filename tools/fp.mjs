@@ -2,7 +2,7 @@
 // ===================================================================
 //  fp.mjs — הכלי של Claude לפרוטוקול פורום מוביל.
 //  משתמש בכניסה של firebase-tools במחשב (firebase login), ולכן אין כאן שום סיסמה או מפתח.
-//  אין כאן תוכן ישיבות: הכל נקרא ונכתב ישירות ב-Firestore.
+//  אין כאן תוכן ישיבות: הכל נקרא ונכתב באזור המוגן של פורטל בוגרת (portal/bogeret/secure/fprot).
 //
 //  node tools/fp.mjs pull [meetingId]              → JSON של הישיבה (נוכחות, רישומים, משימות, פרוטוקול קיים)
 //  node tools/fp.mjs push <meetingId> <doc.json>    → שומר פרוטוקול ופותח סבב אישורים של שעתיים
@@ -10,7 +10,7 @@
 //  node tools/fp.mjs status [meetingId|all]        → שלב הסבב, מי אישר, האם נשלח
 //  node tools/fp.mjs pending                       → ישיבות שנועם אישר ועוד לא נשלחו לצוות
 //  node tools/fp.mjs pdf <meetingId> <out.pdf>      → PDF של גרסת הצוות (בלי סעיפים רגישים)
-//  node tools/fp.mjs sent <meetingId>              → מסמן שהפרוטוקול נשלח לצוות במייל
+//  node tools/fp.mjs sent <meetingId>              → מסמן שהפרוטוקול נשלח לצוות
 //  node tools/fp.mjs people <people.json>          → פעם אחת: שיוך מייל לכל חבר/ת פורום (config/people)
 // ===================================================================
 import { execSync, execFileSync } from "node:child_process";
@@ -22,8 +22,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
-const PROJECT = "forum-moviel-mevoot-yam";
-const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
+const BASE = "https://yudbet-almog-default-rtdb.europe-west1.firebasedatabase.app/portal/bogeret/secure/fprot";
 const SITE = "https://yuvalgiat21-svg.github.io/forum-moviel/";
 
 const { ROLES } = await import(pathToFileURL(path.join(ROOT, "config.js")).href);
@@ -43,50 +42,16 @@ async function token(){
 }
 function die(m){ console.error("❌ " + m); process.exit(1); }
 
-/* ---------- המרה ל/מ Firestore ---------- */
-function fromFs(v){
-  if(v == null) return null;
-  if("stringValue" in v) return v.stringValue;
-  if("integerValue" in v) return Number(v.integerValue);
-  if("doubleValue" in v) return v.doubleValue;
-  if("booleanValue" in v) return v.booleanValue;
-  if("nullValue" in v) return null;
-  if("timestampValue" in v) return v.timestampValue;
-  if("arrayValue" in v) return (v.arrayValue.values || []).map(fromFs);
-  if("mapValue" in v) return fields(v.mapValue.fields || {});
-  return null;
-}
-const fields = f => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, fromFs(v)]));
-function toFs(x){
-  if(x === null || x === undefined) return { nullValue: null };
-  if(typeof x === "string") return { stringValue: x };
-  if(typeof x === "boolean") return { booleanValue: x };
-  if(typeof x === "number") return Number.isInteger(x) ? { integerValue: String(x) } : { doubleValue: x };
-  if(Array.isArray(x)) return { arrayValue: { values: x.map(toFs) } };
-  return { mapValue: { fields: Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined).map(([k, v]) => [k, toFs(v)])) } };
-}
-
-async function api(url, opt = {}){
-  const r = await fetch(url, { ...opt, headers: { Authorization: "Bearer " + await token(), "Content-Type": "application/json", ...(opt.headers || {}) } });
-  if(r.status === 404) return null;
-  if(!r.ok) die(`Firestore ${r.status}: ${(await r.text()).slice(0, 300)}`);
+/* ---------- קריאה וכתיבה (אותו מבנה כמו store.js) ---------- */
+const mapPath = p => p.replace(/^meetings\/([^/]+)\//, "mdata/$1/");
+async function api(p, opt = {}){
+  const r = await fetch(`${BASE}/${mapPath(p).split("/").map(encodeURIComponent).join("/")}.json`, { ...opt, headers: { Authorization: "Bearer " + await token(), "Content-Type": "application/json" } });
+  if(!r.ok) die(`Firebase ${r.status}: ${(await r.text()).slice(0, 300)}`);
   return r.json();
 }
-const getDoc = async p => { const d = await api(`${BASE}/${p}`); return d ? fields(d.fields || {}) : null; };
-async function list(p){
-  const out = []; let tok = "";
-  do{
-    const d = await api(`${BASE}/${p}?pageSize=300${tok ? "&pageToken=" + tok : ""}`);
-    for(const x of (d && d.documents) || []) out.push({ id: x.name.split("/").pop(), ...fields(x.fields || {}) });
-    tok = d && d.nextPageToken;
-  }while(tok);
-  return out;
-}
-async function setDoc(p, data, merge = false){
-  const body = JSON.stringify({ fields: toFs(data).mapValue.fields });
-  const mask = merge ? "?" + Object.keys(data).map(k => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&") : "";
-  return api(`${BASE}/${p}${mask}`, { method: "PATCH", body });
-}
+const getDoc = p => api(p);
+const list = async p => Object.entries((await api(p)) || {}).map(([id, v]) => ({ id, ...v }));
+const setDoc = (p, data, merge = false) => api(p, { method: merge ? "PATCH" : "PUT", body: JSON.stringify(data) });
 
 /* ---------- ישיבות ---------- */
 async function meetings(){ return (await list("meetings")).sort((a, b) => String(b.date || b.id).localeCompare(String(a.date || a.id))); }
@@ -244,5 +209,5 @@ switch(cmd){
   case "pdf": show(await pdf(pos[0], pos[1])); break;
   case "sent": show(await sent(pos[0])); break;
   case "people": show(await people(pos[0])); break;
-  default: console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 18).join("\n"));
+  default: console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 17).join("\n"));
 }

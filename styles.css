@@ -247,3 +247,12 @@ body{font-family:Heebo,system-ui,-apple-system,sans-serif;background:var(--bg);c
   padding:6px 4px;border-radius:7px;cursor:pointer}
 .pr-am:hover{background:var(--bg);color:var(--orange)}
 .demo-banner{background:#FFF4D6;color:#5A4300;text-align:center;font-size:13px;font-weight:700;padding:6px}
+.embed .top{display:none}
+.gin{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1.5px solid var(--line,#E8E0E3);border-radius:10px;margin:4px 0 12px;background:var(--bg);color:var(--ink)}
+.gin:focus{outline:2px solid var(--orange);border-color:var(--orange)}
+.gwide{width:100%;padding:12px;margin-top:2px}
+.greset{display:block;width:100%;margin-top:12px;background:none;border:0;color:var(--wine);font:inherit;font-size:14px;font-weight:700;text-decoration:underline;cursor:pointer;padding:6px}
+/* נוכחות: תשעה שמות — 3 שורות של 3 בטלפון, שורה אחת במסך רחב. תמיד מאוזן */
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.chips .chip{width:100%;padding-inline:4px;text-align:center;white-space:nowrap}
+@media(min-width:640px){.chips{grid-template-columns:repeat(9,1fr)}}

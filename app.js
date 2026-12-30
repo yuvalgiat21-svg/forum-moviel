@@ -1,19 +1,17 @@
-import { firebaseConfig, ROLES } from "./config.js";
-import { createProtocolUI } from "./protocol.js";
+import { firebaseConfig, ROLES } from "./config.js?v=2";
+import { createProtocolUI } from "./protocol.js?v=3";
 import { demoProtocol } from "./demo.js";
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {
-  getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider,
-  signInAnonymously, signOut, setPersistence, browserLocalPersistence
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {
-  getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot,
-  getDoc, getDocs, query, orderBy, serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail,
+  setPersistence, browserLocalPersistence, getMultiFactorResolver, TotpMultiFactorGenerator } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getStore, collection, doc, setDoc, deleteDoc, onSnapshot, getDoc, getDocs, query, orderBy } from "./store.js?v=1";
 
+// אותו פרויקט ואותה כתובת אתר כמו פורטל בוגרת, ולכן מי שמחובר לפורטל כבר מחובר גם כאן.
 const app  = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const fdb  = getFirestore(app);
+const fdb  = getStore(app);
+const EMBED = window.top !== window;   // בתוך המסגרת של הפורטל: בלי הכותרת, היא כבר מופיעה שם
+if(EMBED) document.documentElement.classList.add("embed");
 
 const $  = id => document.getElementById(id);
 const MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
@@ -48,67 +46,64 @@ const pui = createProtocolUI($("protoBox"), {
 });
 function meInfo(){
   return { role: meRole, admin: meRole === "yuval" || meRole === "noam",
-    anon: !!(me && me.isAnonymous), email: (me && me.email) || "" };
+    email: (me && me.email) || "" };
 }
 async function whoAmI(){
   meRole = null;
-  if(!me || me.isAnonymous || !me.email) return;
-  try{
-    const s = await getDoc(doc(fdb, "config", "people"));
-    const ppl = s.exists() ? s.data() : {};
-    const em = me.email.toLowerCase();
-    for(const [k, v] of Object.entries(ppl)) if(String(v).toLowerCase() === em) meRole = k;
-  }catch(e){ /* אין הרשאה — צפייה בלבד */ }
+  if(!me || !me.email) return;
+  const s = await getDoc(doc(fdb, "config", "people"));   // תפקיד ← מייל (או כמה מיילים, מופרדים בפסיק)
+  const em = me.email.toLowerCase();
+  for(const [k, v] of Object.entries(s.exists() ? s.data() : {}))
+    if(String(v).toLowerCase().split(",").map(x => x.trim()).includes(em)) meRole = k;
 }
 
+/* =================== כניסה: מייל וסיסמה =================== */
+const say = (msg, ok) => { const e = $("gateErr"); e.textContent = msg; e.hidden = !msg; e.style.color = ok ? "#1F7A4D" : ""; };
+function gate(msg){ $("gate").hidden = false; $("app").hidden = true; say(msg || ""); }
 
-/* =================== כניסה =================== */
-function gateErr(msg){ const e=$("gateErr"); e.textContent=msg; e.hidden=!msg; }
-
-$("btnGoogle").onclick = async () => {
-  gateErr("");
+$("gateForm").onsubmit = async ev => {
+  ev.preventDefault();
+  const em = $("em").value.trim(), pw = $("pw").value;
+  if(!em || !pw){ say("צריך לכתוב מייל וסיסמה."); return; }
+  say(""); $("btnIn").disabled = true;
   try{
     await setPersistence(auth, browserLocalPersistence);
-    const p = new GoogleAuthProvider();
-    p.setCustomParameters({ prompt: "select_account" });
-    await signInWithPopup(auth, p);
+    try{ await signInWithEmailAndPassword(auth, em, pw); }
+    catch(e){
+      if(e?.code !== "auth/multi-factor-auth-required") throw e;   // מי שחיבר אפליקציית קודים
+      const rs = getMultiFactorResolver(auth, e), c = (prompt("הקוד מאפליקציית הקודים (6 ספרות)") || "").replace(/\D/g, "");
+      await rs.resolveSignIn(TotpMultiFactorGenerator.assertionForSignIn(rs.hints[0].uid, c));
+    }
+    $("pw").value = "";
   }catch(e){
-    gateErr(e?.code === "auth/popup-blocked"
-      ? "הדפדפן חסם את חלון הכניסה. אפשרו חלונות קופצים לאתר הזה."
-      : "ההתחברות נכשלה. נסו שוב.");
-  }
+    const c = e?.code || "";
+    say(/network/.test(c) ? "אין חיבור כרגע. בדקו את האינטרנט ונסו שוב."
+      : /too-many/.test(c) ? "יותר מדי ניסיונות. נסו שוב בעוד כמה דקות."
+      : /verification-code/.test(c) ? "הקוד לא נכון. נסו שוב."
+      : "המייל או הסיסמה לא נכונים. פעם ראשונה, או ששכחתם? לחצו על הקישור למטה.");
+  }finally{ $("btnIn").disabled = false; }
 };
-
-$("btnCode").onclick = enterWithCode;
-$("code").addEventListener("keydown", e => { if(e.key === "Enter") enterWithCode(); });
-
-async function enterWithCode(){
-  const code = $("code").value.trim();
-  if(!code){ gateErr("צריך להזין קוד."); return; }
-  gateErr("");
-  $("btnCode").disabled = true;
-  try{
-    await setPersistence(auth, browserLocalPersistence);
-    if(!auth.currentUser) await signInAnonymously(auth);
-    const uid = auth.currentUser.uid;
-    // הכתיבה הזו מצליחה רק אם הקוד נכון — הבדיקה בצד השרת
-    await setDoc(doc(fdb, "access", uid), { code, at: Date.now() });
-    boot();
-  }catch(e){
-    gateErr("הקוד שגוי.");
-    $("code").value = "";
-  }finally{ $("btnCode").disabled = false; }
-}
-
+$("btnReset").onclick = async () => {
+  const em = $("em").value.trim();
+  if(!em){ say("כתבו קודם את המייל שלכם למעלה."); return; }
+  try{ auth.languageCode = "he"; await sendPasswordResetEmail(auth, em); say("אם המייל רשום אצלנו, נשלח אליו קישור לבחירת סיסמה. כדאי לבדוק גם בספאם.", true); }
+  catch(e){ say(/invalid-email/.test(e?.code || "") ? "כתובת המייל לא תקינה." : "השליחה לא הצליחה. נסו שוב בעוד כמה דקות."); }
+};
+$("btnOut").hidden = EMBED;   // בתוך הפורטל יוצאים מהכפתור של הפורטל
 $("btnOut").onclick = async () => { await signOut(auth); location.reload(); };
 
+// פעילות כאן נחשבת גם במסך שמסביב, כדי שהוא לא יצא לבד באמצע הישיבה
+let lastAct = 0;
+const act = () => { const n = Date.now(); if(me && n - lastAct > 15000){ lastAct = n; try{ localStorage.setItem("bogeret_last_act", String(n)); }catch(e){} } };
+for(const ev of ["pointerdown", "keydown", "input", "wheel", "touchstart"]) document.addEventListener(ev, act, { passive: true, capture: true });
+
 if(DEMO) runDemo(); else onAuthStateChanged(auth, async u => {
-  if(!u){ $("gate").hidden = false; $("app").hidden = true; return; }
+  if(!u || !u.email){ me = null; gate(); return; }
+  if(me && me.uid === u.uid) return;
   me = u;
-  if(u.isAnonymous){
-    const snap = await getDoc(doc(fdb, "access", u.uid)).catch(() => null);
-    if(!snap || !snap.exists()){ $("gate").hidden = false; $("app").hidden = true; return; }
-  }
+  try{ await whoAmI(); }
+  catch(e){ if(!/permission/i.test(String(e))){ gate("אין חיבור כרגע. בדקו את האינטרנט ורעננו את הדף."); return; } }
+  if(!meRole){ gate("החשבון שמחובר עכשיו לא מוגדר כחבר/ת פורום. אם זו טעות, כתבו ליובל."); return; }
   boot();
 });
 
@@ -116,12 +111,10 @@ if(DEMO) runDemo(); else onAuthStateChanged(auth, async u => {
 async function boot(){
   $("gate").hidden = true;
   $("app").hidden = false;
-  $("who").textContent = me.isAnonymous ? "נכנסת עם קוד" : (me.displayName || me.email || "");
-  // ההרשאות נאכפות בצד השרת. הכפתורים גלויים, ומי שאינו מורשה מקבל הודעה.
-  $("btnNew").hidden = false;
-  $("archAdd").hidden = false;
+  $("who").textContent = (ROLES.find(r => r.id === meRole) || {}).name || me.email;
+  // ההרשאות נאכפות גם בצד השרת.
+  $("btnNew").hidden = $("archAdd").hidden = !meInfo().admin;
   drawRoles();
-  await whoAmI();
   pui.update({ me: meInfo() });
   await loadMeetings();
   watchArchive();
@@ -136,7 +129,7 @@ async function loadMeetings(){
   meetingsList = list;
   pui.update({ approvedList: list.filter(m => m.approved) });
   if(!list.length){
-    $("conn").textContent = "עדיין לא נפתחה ישיבה — לחצו על \"ישיבה חדשה\"";
+    $("conn").textContent = meInfo().admin ? "עדיין לא נפתחה ישיבה — לחצו על \"ישיבה חדשה\"" : "עדיין לא נפתחה ישיבה";
     return;
   }
   const sel = $("msel");

@@ -2,19 +2,20 @@
 //  הגדרות — ימולא בשלב ההקמה מול Firebase
 // ===================================================================
 
-// מתוך Firebase Console → Project settings → Your apps → Web app → SDK setup
+// הפרויקט של פורטל בוגרת: אותה כניסה ואותו אזור מוגן (30.12.2026). זה מזהה ציבורי, לא סיסמה.
 export const firebaseConfig = {
-  apiKey: "AIzaSyALAEjfGCBnue77mwYZZvEKm5YIQfggV3g",
-  authDomain: "forum-moviel-mevoot-yam.firebaseapp.com",
-  projectId: "forum-moviel-mevoot-yam",
-  storageBucket: "forum-moviel-mevoot-yam.firebasestorage.app",
-  messagingSenderId: "665224257814",
-  appId: "1:665224257814:web:cfe93b4e4bd4cd68edb037",
+  apiKey: "AIzaSyDytvmAX1Sm8KEKINOreUeRutDbnxinVXA",
+  authDomain: "yudbet-almog.firebaseapp.com",
+  databaseURL: "https://yudbet-almog-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "yudbet-almog",
+  storageBucket: "yudbet-almog.firebasestorage.app",
+  messagingSenderId: "933488998542",
+  appId: "1:933488998542:web:c3a36396573c808ba071df",
 };
 
 // חברי הפורום — הסדר כאן הוא סדר הדוברים הקבוע במסמך.
 // אין כאן כתובות מייל בכוונה: הריפו ציבורי. רשימת ההרשאות נמצאת
-// רק בכללי Firestore בצד השרת.
+// רק בכללי Firebase בצד השרת.
 export const ROLES = [
   { id: "noam",   name: "נועם מדאר",     role: "מנהל הפנימייה",                     color: "#7A4A24" },
   { id: "yuval",  name: "יובל גיאת",     role: "רכז שכבה בוגרת · טיולים · מובילים",  color: "#6B2E8F" },

@@ -9,33 +9,28 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 
 <!-- ======================= שער כניסה ======================= -->
-<div id="gate" class="gate">
+<div id="gate" class="gate" hidden>
   <div class="gatebox">
     <img src="logo.png" alt="עתיד מבואות ים" class="glogo">
     <h1>פרוטוקול חי</h1>
     <p class="gsub">פורום מוביל · פנימיית מבואות ים</p>
 
     <div id="gateBody">
-      <button id="btnGoogle" class="gbtn">
-        <svg viewBox="0 0 48 48" width="19" height="19" aria-hidden="true"><path fill="#4285F4" d="M45 24c0-1.6-.1-2.7-.4-4H24v7.5h12c-.2 2-1.5 5-4.4 7l6.7 5.2C42.2 36 45 30.6 45 24z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-6.7-5.2c-1.9 1.3-4.4 2.2-7.8 2.2-6 0-11-4-12.8-9.4l-7 5.4C7.8 41 15.3 46 24 46z"/><path fill="#FBBC05" d="M11.2 28.3A13 13 0 0 1 10.5 24c0-1.5.3-3 .7-4.3l-7-5.4A22 22 0 0 0 2 24c0 3.5.9 6.9 2.3 9.7l6.9-5.4z"/><path fill="#EA4335" d="M24 9.5c4.2 0 7 1.8 8.7 3.3l6-5.8C34.9 3.6 29.9 1.5 24 1.5 15.3 1.5 7.8 6.5 4.2 13.7l7 5.4C13 13.6 18 9.5 24 9.5z"/></svg>
-        <span>כניסה עם חשבון גוגל</span>
-      </button>
-
-      <div class="or"><span>או</span></div>
-
-      <label class="clbl" for="code">קוד כניסה</label>
-      <div class="crow">
-        <input id="code" type="text" inputmode="text" autocomplete="off"
-               placeholder="הקוד שקיבלת" dir="ltr">
-        <button id="btnCode" class="cbtn">כניסה</button>
-      </div>
-      <p class="gnote">הכניסה מוגבלת לחברי הפורום בלבד.</p>
+      <form id="gateForm">
+        <label class="clbl" for="em">המייל שלכם</label>
+        <input id="em" class="gin" type="email" autocomplete="username" dir="ltr">
+        <label class="clbl" for="pw">סיסמה</label>
+        <input id="pw" class="gin" type="password" autocomplete="current-password" dir="ltr">
+        <button id="btnIn" class="cbtn gwide" type="submit">כניסה</button>
+      </form>
       <p id="gateErr" class="gerr" hidden></p>
+      <button id="btnReset" class="greset" type="button">כניסה ראשונה או שכחתי סיסמה</button>
+      <p class="gnote">הכניסה מוגבלת לחברי הפורום בלבד.</p>
     </div>
   </div>
 </div>
@@ -83,7 +78,7 @@
       <span class="sm">סעיף מסומן נצבע באדום, נשאר להנהלה בלבד ולא ייכנס לעדכון שמופץ לצוות. בספק — לסמן.</span>
     </div>
   </div>
-  <p class="hint">כותרת קצרה מספיקה. אפשר להוסיף כמה סעיפים שרוצים.</p>
+  <p class="hint">כתבו רק בכרטיס שלכם. כותרת קצרה מספיקה. אפשר להוסיף כמה סעיפים שרוצים.</p>
   <div id="roles" class="rgrid"></div>
 
   <h2 class="sec"><i>3</i>מעקב משימות מהפורום הקודם</h2>
@@ -106,7 +101,7 @@
   </div>
 
   <h2 class="sec" id="proto"><i>5</i>פרוטוקול ואישורים</h2>
-  <p class="hint">אחרי הישיבה Claude מחבר את הרישומים שלכם ואת התמלול לפרוטוקול אחד. לכל משתתף/ת יש שעתיים לאשר או לבקש תיקון, אחר כך יובל מאשר, ובסוף נועם חותם והפרוטוקול נשלח לצוות במייל.</p>
+  <p class="hint">הישיבה לא מוקלטת: כל אחד ואחת אחראים על החלק שלהם. אחרי הישיבה הרישומים שלכם מחוברים לפרוטוקול אחד. לכל משתתף/ת יש שעתיים לאשר או לבקש תיקון, אחר כך יובל מאשר, ובסוף נועם חותם והפרוטוקול נשלח לצוות, בלי הסעיפים הרגישים. <b>מה שלא נכתב כאן לא ייכנס לפרוטוקול.</b></p>
   <div id="protoBox"><div class="empty">טוען…</div></div>
 
   <h2 class="sec"><i>6</i>ארכיון — עדכונים לצוות</h2>
@@ -124,6 +119,6 @@
 </div>
 </div>
 
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>
