@@ -383,3 +383,9 @@ body{font-family:Heebo,system-ui,-apple-system,sans-serif;background:var(--bg);c
 .su-up{margin:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .su-up button{font:inherit;font-weight:700;border-radius:9px;padding:10px 16px;cursor:pointer}
 .ntf{position:fixed;inset:auto 12px 16px;margin:auto;max-width:460px;z-index:99;background:var(--wine);color:#fff;border-radius:12px;padding:13px 16px;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.25);cursor:pointer}
+#mailBox summary{cursor:pointer}
+.ml-msg{font-weight:700;color:var(--wine)}.ml-msg:empty{display:none}
+.ml-l{list-style:none;margin:10px 0 0;padding:0;max-height:340px;overflow:auto}
+.ml-l li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;border-top:1px solid var(--line);padding:6px 0;font-size:14px}
+.ml-l li span:first-child{flex:1 1 110px}.ml-l li span+span{color:var(--soft);overflow-wrap:anywhere}
+.ml-l button{border:0;background:none;color:var(--soft);font:inherit;cursor:pointer;padding:4px 8px}

@@ -1,8 +1,9 @@
 import { firebaseConfig, ROLES, BREAKFAST } from "./config.js?v=3";
-import { createProtocolUI } from "./protocol.js?v=9";
+import { createProtocolUI } from "./protocol.js?v=10";
 import { renderProtocol, runsOf, staffRuns, partial, COLORS } from "./protocol-render.js?v=6";
 import { sensHits, tasksIn, askText, readAnswer } from "./check.js?v=3";
 import { createNotify } from "./notify.js?v=1";
+import { createMail } from "./mail.js?v=1";
 import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail,
@@ -129,6 +130,7 @@ async function boot(){
   drawRoles();
   pui.update({ me: meInfo() });
   ntf.start();
+  createMail($("mailBox"), { app, onInfo: mail => pui.update({ mail }) }).start(meRole);
   await loadMeetings();
   watchArchive();
   watchConn(fdb, on => { online = on; showConn(); });

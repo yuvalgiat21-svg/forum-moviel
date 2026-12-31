@@ -169,7 +169,7 @@ export function createProtocolUI(host, { roles, approve, markApproved, markSent,
         `<div class="pr-padw"><canvas id="prPad" width="600" height="180" aria-label="משטח חתימה"></canvas>
          <button type="button" class="pr-lnk" id="prClr">ניקוי</button></div>
          <div class="pr-btns"><button type="button" class="pr-ok" data-act="sign">✍️ חתימה ואישור להפצה</button>${sf ? `<button type="button" class="pr-fix" data-act="fix">✏️ יש לי תיקון</button>` : ""}</div>
-         <div class="pr-why">${sf ? "אחרי החתימה ייפתח כאן כפתור לשליחה לקבוצת הצוות." : "אחרי החתימה הפרוטוקול נשלח לכל צוות הפנימייה, בגרסה בלי הסעיפים הרגישים."}</div>`);
+         <div class="pr-why">${sf ? (S.mail && S.mail.on ? `אחרי החתימה העדכון יישלח אוטומטית במייל ל-${+S.mail.n || 0} אנשי צוות, וייפתח כאן גם כפתור לשליחה לקבוצה.` : "אחרי החתימה ייפתח כאן כפתור לשליחה לקבוצת הצוות.") : "אחרי החתימה הפרוטוקול נשלח לכל צוות הפנימייה, בגרסה בלי הסעיפים הרגישים."}</div>`);
       return `<p class="pr-info">✅ חתמת ואישרת להפצה.</p>`;
     }
     return "";
