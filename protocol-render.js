@@ -132,7 +132,8 @@ export const PROTOCOL_CSS = `
 .pr-who{font-weight:800;color:var(--ac);font-size:15px}
 .pr-who span{font-weight:400;color:#8C8488;font-size:12.5px}
 .pr-sec ul,.pr-dec{padding-right:20px;margin:4px 0;font-size:14.5px}
-.pr-sub{font-weight:700;font-size:14.5px;margin:9px 0 0;break-after:avoid}
+.pr-sub{font-weight:800;font-size:17px;line-height:1.35;color:var(--ac);background:#F4EEEC;border-bottom:2px solid var(--ac);
+  border-radius:5px 5px 0 0;padding:5px 10px;margin:14px 0 6px;break-after:avoid;text-align:start;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .pr-sec li,.pr-dec li{white-space:pre-line;margin:3px 0}
 .pr-sens{display:inline-block;font-size:11.5px;font-weight:700;color:#C0252B;background:rgba(192,37,43,.1);border-radius:999px;padding:0 7px;margin-right:4px;white-space:nowrap}
 .pr-tbl{width:100%;border-collapse:collapse;font-size:13.5px;margin:4px 0 8px;text-align:right}

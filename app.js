@@ -1,6 +1,6 @@
 import { firebaseConfig, ROLES } from "./config.js?v=2";
-import { createProtocolUI } from "./protocol.js?v=5";
-import { renderProtocol, runsOf, COLORS } from "./protocol-render.js?v=3";
+import { createProtocolUI } from "./protocol.js?v=6";
+import { renderProtocol, runsOf, COLORS } from "./protocol-render.js?v=4";
 import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail,

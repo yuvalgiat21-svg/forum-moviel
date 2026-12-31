@@ -320,3 +320,11 @@ body{font-family:Heebo,system-ui,-apple-system,sans-serif;background:var(--bg);c
 .it .row .ins,.it .row .del{padding-inline:3px;font-size:12px}
 .it .row .mv{padding-inline:5px}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ed font{filter:brightness(1.75)}}
+
+/* ---------- כותרת בולטת: רקע מלא בצבע של הכרטיס ---------- */
+.it.ithd{background:var(--ac);border:0;border-radius:9px;padding:7px 10px;margin-top:6px}
+.ithd textarea{font-size:18px;line-height:1.35;color:#fff}
+.ithd textarea::placeholder{color:rgba(255,255,255,.8);font-weight:500}
+.ithd .ins,.ithd .mv,.ithd .del{color:#fff}
+.ithd .ins:hover,.ithd .mv:hover:not(:disabled),.ithd .del:hover{color:#fff;background:rgba(255,255,255,.2)}
+.ithd:focus-within{outline:2px solid var(--ink);outline-offset:2px}
