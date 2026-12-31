@@ -1,6 +1,7 @@
 import { firebaseConfig, ROLES } from "./config.js?v=2";
 import { createProtocolUI } from "./protocol.js?v=6";
 import { renderProtocol, runsOf, COLORS } from "./protocol-render.js?v=4";
+import { sensWhy, tasksIn } from "./check.js?v=1";
 import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail,
@@ -333,6 +334,40 @@ function fmtBar(card){
   return bar;
 }
 
+/* ---------- הצעות: אולי רגיש, אולי משימה ---------- */
+// it.nx = הצעות שכבר נדחו בסעיף הזה. נשמר עם הסעיף, כדי שההצעה לא תחזור אצל אף אחד
+const openSens = it => it.s ? [] : sensWhy(it.t).filter(w => !(it.nx || []).includes(w));
+const same = (a, b) => String(a || "").trim() === String(b || "").trim();
+function drawHint(n, r, i){
+  const it = itemsOf(r.id)[i]; if(!it) return;
+  const why = openSens(it);
+  // משימות מופיעות גם אצל הצוות, ולכן לא מציעים משימה מתוך סעיף רגיש או שאולי רגיש
+  const task = it.h || it.s || why.length ? "" : tasksIn(it.t).find(x => !(it.nx || []).includes(x) && !tsk.some(t => same(t.title, x))) || "";
+  const key = why.length ? "s:" + why.join() : task ? "t:" + task : "";
+  let b = n.querySelector(".tip");
+  if((b ? b.dataset.k : "") === key) return;
+  if(b) b.remove();
+  if(!key) return;
+  b = document.createElement("div"); b.className = "tip"; b.dataset.k = key;
+  const say = document.createElement("span");
+  const set = patch => { const a = itemsOf(r.id); a[i] = { ...a[i], ...patch }; saveItems(r.id, a); };
+  const skip = more => set({ nx: [...(itemsOf(r.id)[i].nx || []), ...more] });
+  const act = (txt, fn, cls) => { const x = mkBtn("tipb" + (cls || ""), txt); x.onclick = fn; b.appendChild(x); };
+  b.appendChild(say);
+  if(why.length){
+    say.textContent = (it.h ? "כותרת מופיעה גם אצל הצוות. אולי רגיש: " : "אולי רגיש: ") + why.join(", ");
+    if(!it.h) act("לסמן כרגיש", () => set({ s: true }), " main");
+    act("זה בסדר", () => skip(why));
+  }else{
+    const who = r.name.split(" ")[0];
+    say.textContent = "אולי משימה: " + task;
+    act(`להוסיף למשימות (${who})`, () => putTask(task, who, ""), " main");
+    act("לא משימה", () => skip([task]));
+  }
+  if(it.h) n.appendChild(b); else n.querySelector(".row").before(b);
+}
+const drawHints = () => { for(const r of ROLES) document.querySelectorAll(`#roles [data-r="${r.id}"] .it`).forEach((n, i) => drawHint(n, r, i)); };
+
 const mkBtn = (cls, txt, label) => {
   const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = txt;
   if(label){ b.title = label; b.setAttribute("aria-label", label); }
@@ -409,13 +444,14 @@ function drawRoles(){
       if(cb && cb.checked !== !!items[i].s){
         cb.checked = !!items[i].s; n.classList.toggle("sens", cb.checked);
       }
+      drawHint(n, r, i);
       ta.oninput = () => {
-        if(items[i].h){ autoGrow(ta); queue(r.id, i, { t: ta.value }); return; }
+        if(items[i].h){ autoGrow(ta); queue(r.id, i, { t: ta.value }); drawHint(n, r, i); return; }
         const v = packRuns(readRuns(ta));
         if(!v.t && ta.firstChild && !ta.textContent) ta.textContent = "";
-        queue(r.id, i, v);
+        queue(r.id, i, v); drawHint(n, r, i);
       };
-      if(cb) cb.onchange = () => { n.classList.toggle("sens", cb.checked); queue(r.id, i, { s: cb.checked }); };
+      if(cb) cb.onchange = () => { n.classList.toggle("sens", cb.checked); queue(r.id, i, { s: cb.checked }); drawHint(n, r, i); };
       // סעיף זז מקום אחד. כותרת זזה עם כל הסעיפים שתחתיה, אל מעבר לקבוצה השכנה
       const next = k => { let j = k + 1; while(j < items.length && !items[j].h) j++; return j; };
       const len = items[i].h ? next(i) - i : 1, last = i + len >= items.length;
@@ -470,6 +506,9 @@ function paintLive(){
     followup: fu.map(t => ({ t: t.title, who: t.who, status: t.status })),
   };
   $("liveDoc").innerHTML = renderProtocol(d, ROLES, { staff: lvView === "staff", live: true });
+  const left = ROLES.reduce((s, r) => s + ((mem[r.id] || {}).items || []).filter(x => openSens(x).length).length, 0);
+  $("liveWarn").hidden = !left;
+  $("liveWarn").textContent = left === 1 ? "יש סעיף אחד שאולי רגיש ועוד לא הוחלט לגביו." : `יש ${left} סעיפים שאולי רגישים ועוד לא הוחלט לגביהם.`;
   // גוללים רק את חלון המסמך, אל החלק שנכתב עכשיו
   const box = $("liveScroll"), s = lvAt && box.querySelector(`[data-role="${lvAt}"]`);
   lvAt = null;
@@ -608,7 +647,7 @@ function drawFu(){
 
 /* =================== משימות חדשות =================== */
 function drawTasks(){
-  drawLive();
+  drawLive(); drawHints();
   const h = $("tasks"); h.textContent = "";
   if(!tsk.length){
     const d = document.createElement("div"); d.className = "empty";
@@ -625,11 +664,14 @@ function drawTasks(){
     d.append(a, m, x); h.appendChild(d);
   }
 }
+function putTask(title, who, due, fail){
+  if(!meetingId) return;
+  setDoc(doc(fdb, `meetings/${meetingId}/tasks/t${Date.now()}`), { title, who, due, at: Date.now() }).catch(() => { saveFail(); if(fail) fail(); });
+}
 function addTask(){
   const t = $("nt").value.trim(); if(!t || !meetingId) return;
   const who = $("nw").value.trim(), due = $("nd").value.trim();
-  setDoc(doc(fdb, `meetings/${meetingId}/tasks/t${Date.now()}`), { title: t, who, due, at: Date.now() })
-    .catch(() => { saveFail(); if(!$("nt").value){ $("nt").value = t; $("nw").value = who; $("nd").value = due; } });
+  putTask(t, who, due, () => { if(!$("nt").value){ $("nt").value = t; $("nw").value = who; $("nd").value = due; } });
   $("nt").value = ""; $("nw").value = ""; $("nd").value = ""; $("nt").focus();
 }
 $("nb").onclick = addTask;

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 
@@ -80,7 +80,7 @@
       <span class="sm">סעיף מסומן נצבע באדום, נשאר להנהלה בלבד ולא ייכנס לעדכון שמופץ לצוות. בספק — לסמן.</span>
     </div>
   </div>
-  <p class="hint">כתבו רק בכרטיס שלכם. כותרת קצרה מספיקה. אפשר להוסיף כמה סעיפים שרוצים, ולחלק אותם לנושאים עם "הוסף כותרת".</p>
+  <p class="hint">כתבו רק בכרטיס שלכם. כותרת קצרה מספיקה. אפשר להוסיף כמה סעיפים שרוצים, ולחלק אותם לנושאים עם "הוסף כותרת". המערכת מציעה מה אולי רגיש ומה אולי משימה, אבל היא לא מזהה הכול. ההחלטה שלכם.</p>
   <div id="roles" class="rgrid"></div>
 
   <h2 class="sec"><i>3</i>מעקב משימות מהפורום הקודם</h2>
@@ -130,12 +130,13 @@
     </div>
     <button type="button" id="liveX" class="lvx">סגירה</button>
   </div>
+  <p class="lvw" id="liveWarn" role="status" hidden></p>
   <div class="lvs" id="liveScroll" tabindex="0"><div class="pr-doc" id="liveDoc"></div></div>
 </aside>
 </div>
 <button id="liveFab" class="lvf" type="button">📄 תצוגת מסמך</button>
 </div>
 
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>
