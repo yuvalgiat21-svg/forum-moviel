@@ -256,3 +256,5 @@ body{font-family:Heebo,system-ui,-apple-system,sans-serif;background:var(--bg);c
 .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .chips .chip{width:100%;padding-inline:4px;text-align:center;white-space:nowrap}
 @media(min-width:640px){.chips{grid-template-columns:repeat(9,1fr)}}
+
+.conn.bad{color:#B3160B;font-weight:700}

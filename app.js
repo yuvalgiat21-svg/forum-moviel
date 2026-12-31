@@ -4,7 +4,7 @@ import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail,
   setPersistence, browserLocalPersistence, getMultiFactorResolver, TotpMultiFactorGenerator } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getStore, collection, doc, setDoc, deleteDoc, onSnapshot, getDoc, getDocs, query, orderBy } from "./store.js?v=1";
+import { getStore, collection, doc, setDoc, deleteDoc, onSnapshot, getDoc, getDocs, query, orderBy, watchConn } from "./store.js?v=2";
 
 // אותו פרויקט ואותה כתובת אתר כמו פורטל בוגרת, ולכן מי שמחובר לפורטל כבר מחובר גם כאן.
 const app  = initializeApp(firebaseConfig);
@@ -118,6 +118,7 @@ async function boot(){
   pui.update({ me: meInfo() });
   await loadMeetings();
   watchArchive();
+  watchConn(fdb, on => { online = on; showConn(); });
 }
 
 async function loadMeetings(){
@@ -173,6 +174,7 @@ async function newMeeting(){
 
 function openMeeting(id){
   if(meetingId === id) return;
+  flushAll();   // מה שהוקלד ברגע האחרון נשמר לישיבה הקודמת
   meetingId = id;
   $("msel").value = id;
   for(const u of unsubs){ try{ u(); }catch(e){} }
@@ -183,11 +185,14 @@ function openMeeting(id){
   pui.reset(); pui.update({ proto: null, approvals: {} });
 
   const base = `meetings/${id}`;
+  let first = true;
   unsubs.push(onSnapshot(collection(fdb,`${base}/members`), s => {
     mem = {}; s.forEach(d => mem[d.id] = d.data());
-    drawAtt(); drawRoles();
-    $("conn").textContent = "מחובר · נשמר אוטומטית";
-  }, () => $("conn").textContent = "שגיאת חיבור"));
+    if(first){ first = false; restoreDrafts(id); }
+    // עדכון חי מאחרים לא דורס מה שהוקלד כאן ועוד לא אושר בשרת
+    for(const p of Object.values(pend)) if(p.mid === id) mem[p.id] = { ...(mem[p.id] || {}), items: p.items };
+    drawAtt(); drawRoles(); showConn();
+  }, () => { failed = true; showConn(); }));
   unsubs.push(onSnapshot(collection(fdb,`${base}/followup`), s => {
     fu = s.docs.map(d => ({ id:d.id, ...d.data() })); drawFu();
   }));
@@ -211,7 +216,7 @@ function drawAtt(){
       b.className = "chip"; b.type = "button"; b.dataset.id = r.id;
       b.textContent = r.name.split(" ")[0];
       b.setAttribute("aria-pressed","false");
-      b.onclick = () => save(r.id, { ...(mem[r.id]||{}), present: !(mem[r.id]||{}).present });
+      b.onclick = () => savePresent(r.id, !(mem[r.id]||{}).present);
       box.appendChild(b);
     }
     box.dataset.built = "1";
@@ -270,7 +275,7 @@ function drawRoles(){
         const m = mem[r.id] || {};
         const items = (m.items || []).slice();
         items.push({ t:"", s:false });
-        save(r.id, { ...m, items });
+        saveItems(r.id, items);
       };
       body.appendChild(add);
       c.append(hd, body);
@@ -294,7 +299,7 @@ function drawRoles(){
       n.querySelector(".del").onclick = () => {
         const m = mem[r.id] || {};
         const a = (m.items || []).slice(); a.splice(i, 1);
-        save(r.id, { ...m, items: a });
+        saveItems(r.id, a);
       };
     }
     for(let i = items.length; i < nodes.length; i++) nodes[i].remove();
@@ -302,23 +307,76 @@ function drawRoles(){
 }
 
 /* =================== שמירה =================== */
-const timers = {};
+// pend = מה שהוקלד כאן והשרת עוד לא אישר. עד לאישור יש ממנו עותק במכשיר, למקרה שהדף נסגר או שהאינטרנט נופל.
+const pend = {}, timers = {};
+let online = true, failed = false, savedAt = 0, seq = 0;
+const pk = (mid, id) => `fm_draft:${mid}:${id}`;
+function showConn(){
+  const n = Object.keys(pend).length, e = $("conn");
+  e.textContent = failed ? "⚠️ השמירה נכשלה. לא לסגור את הדף, ולהעתיק את מה שכתבתם"
+    : !online ? (n ? "⚠️ אין אינטרנט. מה שכתבתם יישמר כשהחיבור יחזור. לא לסגור את הדף" : "⚠️ אין אינטרנט")
+    : n ? "שומר…"
+    : savedAt ? "✓ נשמר ב-" + new Date(savedAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    : "מחובר · נשמר אוטומטית";
+  e.classList.toggle("bad", failed || !online);
+}
+function saveFail(){ failed = true; showConn(); }
+function hold(id, items){
+  const k = pk(meetingId, id), base = (pend[k] || {}).base ?? ((mem[id] || {}).at || 0);
+  mem[id] = { ...(mem[id] || {}), items };
+  pend[k] = { id, mid: meetingId, items, base, v: ++seq };
+  try{ localStorage.setItem(k, JSON.stringify({ items, base })); }catch(e){}
+  showConn();
+  return k;
+}
 function queue(id, idx, patch){
-  clearTimeout(timers[id]);
-  const m = mem[id] || {};
-  const items = (m.items || []).slice();
-  items[idx] = { ...(items[idx] || { t:"", s:false }), ...patch };
-  mem[id] = { ...m, items };
-  timers[id] = setTimeout(() => save(id, mem[id]), 550);
-}
-function save(id, data){
-  mem[id] = data;
   if(!meetingId) return;
-  const { items = [], present = false } = data;
-  setDoc(doc(fdb, `meetings/${meetingId}/members/${id}`), { items, present, at: Date.now() })
-    .catch(() => $("conn").textContent = "השמירה נכשלה");
-  drawAtt();
+  const items = ((mem[id] || {}).items || []).slice();
+  items[idx] = { ...(items[idx] || { t:"", s:false }), ...patch };
+  const k = hold(id, items);
+  clearTimeout(timers[k]);
+  timers[k] = setTimeout(() => flush(k), 550);
 }
+function saveItems(id, items){
+  if(!meetingId) return;
+  const k = hold(id, items);
+  drawRoles(); flush(k);
+}
+function flush(k){
+  clearTimeout(timers[k]); delete timers[k];
+  const p = pend[k]; if(!p) return;
+  const v = p.v;
+  setDoc(doc(fdb, `meetings/${p.mid}/members/${p.id}`), { items: p.items, at: Date.now() }, { merge: true })
+    .then(() => {
+      if(pend[k] && pend[k].v === v){ delete pend[k]; try{ localStorage.removeItem(k); }catch(e){} }
+      savedAt = Date.now(); failed = false; showConn();
+    }, saveFail);
+}
+function flushAll(){ for(const k of Object.keys(timers)) flush(k); }
+function savePresent(id, present){
+  if(!meetingId) return;
+  mem[id] = { ...(mem[id] || {}), present }; drawAtt();
+  setDoc(doc(fdb, `meetings/${meetingId}/members/${id}`), { present, at: Date.now() }, { merge: true })
+    .then(() => { savedAt = Date.now(); failed = false; showConn(); }, saveFail);
+}
+// הדף נסגר לפני שהשרת אישר? בפתיחה הבאה מה שנשאר במכשיר חוזר ונשמר
+function restoreDrafts(mid){
+  const pre = `fm_draft:${mid}:`;
+  let keys = []; try{ keys = Object.keys(localStorage).filter(k => k.startsWith(pre)); }catch(e){}
+  for(const k of keys){
+    if(pend[k]) continue;
+    let d = null; try{ d = JSON.parse(localStorage.getItem(k)); }catch(e){}
+    const id = k.slice(pre.length); if(!d || !Array.isArray(d.items)) continue;
+    const srv = (mem[id] || {}).items || [];
+    // אם הכרטיס השתנה בינתיים במקום אחר, לא דורסים: רק מוסיפים את מה שחסר
+    const items = ((mem[id] || {}).at || 0) <= d.base ? d.items
+      : [...srv, ...d.items.filter(x => x && x.t && !srv.some(y => (y.t || "").includes(x.t)))];
+    flush(hold(id, items));
+  }
+}
+addEventListener("pagehide", flushAll);
+document.addEventListener("visibilitychange", () => { if(document.hidden) flushAll(); });
+addEventListener("beforeunload", e => { flushAll(); if(Object.keys(pend).length && !online){ e.preventDefault(); e.returnValue = ""; } });
 
 /* =================== מעקב משימות =================== */
 function drawFu(){
@@ -345,7 +403,7 @@ function drawFu(){
       b.onclick = () => setDoc(
         doc(fdb, `meetings/${meetingId}/followup/${r.id}`),
         { n:r.n, title:r.title, who:r.who, due:r.due, status: r.status === k ? "" : k }
-      );
+      ).catch(saveFail);
       box.appendChild(b);
     }
     td5.appendChild(box);
@@ -374,9 +432,9 @@ function drawTasks(){
 }
 function addTask(){
   const t = $("nt").value.trim(); if(!t || !meetingId) return;
-  setDoc(doc(fdb, `meetings/${meetingId}/tasks/t${Date.now()}`), {
-    title: t, who: $("nw").value.trim(), due: $("nd").value.trim(), at: Date.now()
-  });
+  const who = $("nw").value.trim(), due = $("nd").value.trim();
+  setDoc(doc(fdb, `meetings/${meetingId}/tasks/t${Date.now()}`), { title: t, who, due, at: Date.now() })
+    .catch(() => { saveFail(); if(!$("nt").value){ $("nt").value = t; $("nw").value = who; $("nd").value = due; } });
   $("nt").value = ""; $("nw").value = ""; $("nd").value = ""; $("nt").focus();
 }
 $("nb").onclick = addTask;

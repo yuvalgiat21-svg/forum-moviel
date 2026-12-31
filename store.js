@@ -30,5 +30,7 @@ const wrap = (x, s) => x.one ? oneSnap(s.key, s.val()) : manySnap(s.val(), x.o);
 export const getDoc = async x => wrap(x, await get(x.r));
 export const getDocs = getDoc;
 export const setDoc = (x, data, opt) => (opt && opt.merge ? update : set)(x.r, clean(data));
+// מצב החיבור לשרת, בזמן אמת
+export const watchConn = (db, f) => onValue(ref(db, ".info/connected"), s => f(s.val() === true));
 export const deleteDoc = x => remove(x.r);
 export const onSnapshot = (x, ok, bad) => onValue(x.r, s => ok(wrap(x, s)), bad || (() => {}));
