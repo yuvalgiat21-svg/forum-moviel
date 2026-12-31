@@ -380,3 +380,5 @@ body{font-family:Heebo,system-ui,-apple-system,sans-serif;background:var(--bg);c
 /* העדכון לצוות כקובץ מוכן */
 .su-doc{display:grid;gap:12px}
 .su-pg{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:#fff}
+.su-up{margin:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.su-up button{font:inherit;font-weight:700;border-radius:9px;padding:10px 16px;cursor:pointer}

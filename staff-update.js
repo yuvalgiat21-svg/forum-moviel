@@ -19,6 +19,42 @@ const fileOf = p => {
 export const pagesHtml = p => (p.pages || []).filter(isPic).map((s, i) => `<img class="su-pg" src="${s}" alt="עמוד ${i + 1}">`).join("");
 export const barHtml = () => `<div class="pr-bar"><b>העדכון לצוות</b><button type="button" class="pr-print" id="suPdf">⬇️ הורדת הקובץ (PDF)</button></div>`;
 
+// העלאה מהמכשיר ישר לאזור המוגן. הקובץ נקרא בדפדפן בלבד, והעמודים נשמרים גם כתמונות כדי שייראו בכל טלפון.
+export const upHtml = p => `<div class="su-up"><button type="button" class="pr-fix" id="suUp">📎 ${isStaffFile(p) ? "החלפת הקובץ של העדכון לצוות" : "העלאת העדכון לצוות (PDF)"}</button>
+  <input type="file" id="suFile" accept="application/pdf,.pdf" hidden><span id="suUpMsg" role="status"></span></div>`;
+export async function readPdf(f){
+  if(f.size > 6e6) throw new Error("הקובץ גדול מדי (עד 6 מגה).");
+  const buf = new Uint8Array(await f.arrayBuffer());
+  if(String.fromCharCode(...buf.slice(0, 5)) !== "%PDF-") throw new Error("זה לא קובץ PDF.");
+  let bin = ""; for(let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
+  const pdf = "data:application/pdf;base64," + btoa(bin);
+  const lib = await import("./vendor/pdf.min.mjs");
+  lib.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
+  const task = lib.getDocument({ data: buf, isEvalSupported: false }), d = await task.promise, pages = [];
+  if(d.numPages > 20) throw new Error("יותר מדי עמודים (עד 20).");
+  for(let i = 1; i <= d.numPages; i++){
+    const pg = await d.getPage(i), v = pg.getViewport({ scale: 1200 / pg.getViewport({ scale: 1 }).width });
+    const c = document.createElement("canvas"); c.width = Math.round(v.width); c.height = Math.round(v.height);
+    await pg.render({ canvasContext: c.getContext("2d"), viewport: v }).promise;
+    pages.push(c.toDataURL("image/jpeg", .82)); c.width = c.height = 0;
+  }
+  await task.destroy();
+  return { pdf, pages };
+}
+export function bindUp({ p, saveStaff, act }){
+  const b = document.getElementById("suUp"), inp = document.getElementById("suFile"); if(!b) return;
+  b.onclick = () => inp.click();
+  inp.onchange = async () => {
+    const f = inp.files[0]; inp.value = ""; if(!f) return;
+    if(/טיוטה/.test(f.name) && !confirm("בשם הקובץ כתוב \"טיוטה\". להעלות בכל זאת?")) return;
+    if(p && !confirm("כבר יש מסמך בישיבה הזו. להחליף אותו? אישורים שכבר ניתנו יצטרכו להינתן מחדש.")) return;
+    const m = document.getElementById("suUpMsg"); b.disabled = true; m.textContent = "קורא את הקובץ…";
+    try{ const r = await readPdf(f); await act(() => saveStaff({ kind: "staff", file: f.name.slice(0, 150), ...r })); }
+    catch(e){ console.error(e); alert(/[א-ת]/.test(e.message) ? e.message : "הקובץ לא נקרא. נסו קובץ אחר."); }
+    const m2 = document.getElementById("suUpMsg"), b2 = document.getElementById("suUp"); if(m2) m2.textContent = ""; if(b2) b2.disabled = false;
+  };
+}
+
 export function askNoamHtml(){
   return `<div class="pr-act"><div class="pr-act-t">להודיע לנועם שהעדכון מחכה לאישור</div>
     <div class="pr-btns"><button type="button" class="pr-ok" id="suWa">📲 הודעה בוואטסאפ</button>

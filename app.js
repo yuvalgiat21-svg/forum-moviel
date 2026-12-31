@@ -39,6 +39,12 @@ const pui = createProtocolUI($("protoBox"), {
       ver: proto.ver || 1, at: Date.now(), by: (me && me.email) || ""
     });
   },
+  saveStaff: async d => {
+    if(DEMO) return;
+    const id = meetingId, m = meetingsList.find(x => x.id === id) || {};
+    await setDoc(doc(fdb, `meetings/${id}/protocol/main`), { ...d, ver: ((proto && proto.ver) || 0) + 1, participants: ["yuval", "noam"], deadline: 0, at: Date.now(),
+      doc: { title: "עדכון לצוות על הנעשה בישיבת פורום מוביל", date: m.date || id } });
+  },
   markSent: async () => { if(!DEMO) await setDoc(doc(fdb, `meetings/${meetingId}/protocol/main`), { sentAt: Date.now() }, { merge: true }); },
   markApproved: async () => {
     if(DEMO) return;

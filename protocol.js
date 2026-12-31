@@ -5,11 +5,11 @@
 //  הקובץ לא יודע כלום על Firebase: app.js מעביר נתונים ופעולות.
 // ===================================================================
 import { renderProtocol, renderSignoff, PROTOCOL_CSS, esc, heDate } from "./protocol-render.js?v=6";
-import { isStaffFile, pagesHtml, barHtml, askNoamHtml, sendHtml, bindStaff } from "./staff-update.js?v=1";
+import { isStaffFile, pagesHtml, barHtml, askNoamHtml, sendHtml, bindStaff, upHtml, bindUp } from "./staff-update.js?v=2";
 
 const HOUR = 3600e3;
 
-export function createProtocolUI(host, { roles, approve, markApproved, markSent, openMeeting }){
+export function createProtocolUI(host, { roles, approve, markApproved, markSent, saveStaff, openMeeting }){
   const R = Object.fromEntries(roles.map(r => [r.id, r]));
   const nm = id => (R[id] ? R[id].name : id);
   const first = id => nm(id).split(" ")[0];
@@ -57,8 +57,8 @@ export function createProtocolUI(host, { roles, approve, markApproved, markSent,
     if(!st){
       host.innerHTML = `<div class="panel pr-empty">עוד אין פרוטוקול לישיבה הזו.<br>
         <span>אחרי הישיבה הרישומים של כולם מחוברים לפרוטוקול אחד, והוא יופיע כאן לאישור.</span></div>`
-        + approvedHtml();
-      bindApproved();
+        + ((S.me || {}).role === "yuval" && S.me.meeting ? upHtml(null) : "") + approvedHtml();
+      bindApproved(); bindUp({ p: null, saveStaff, act });
       return;
     }
     const { p, team, cur, stage, timeUp } = st, sf = isStaffFile(p);
@@ -111,6 +111,8 @@ export function createProtocolUI(host, { roles, approve, markApproved, markSent,
 
     if(sf && me.role === "yuval" && stage === "noam") h += askNoamHtml();
     if(sf && me.admin && stage === "done") h += sendHtml(p);
+
+    if(me.role === "yuval" && (!sf || stage !== "done")) h += upHtml(p);
 
     // המסמך
     if(sf) h += barHtml() + `<div class="su-doc">${pagesHtml(p)}</div>`;
@@ -204,6 +206,7 @@ export function createProtocolUI(host, { roles, approve, markApproved, markSent,
     host.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { view = b.dataset.view; draw(); });
     const pb = document.getElementById("prPrint"); if(pb) pb.onclick = () => printDoc();
     if(isStaffFile(st.p)) bindStaff({ p: st.p, meetingId: S.me.meeting, noamMail: S.me.noamMail, markSent, act });
+    bindUp({ p: st.p, saveStaff, act });
     bindApproved();
     const getSig = pad();
     host.querySelectorAll("[data-proxy]").forEach(b => b.onclick = async () => {
