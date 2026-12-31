@@ -2,6 +2,7 @@ import { firebaseConfig, ROLES, BREAKFAST } from "./config.js?v=3";
 import { createProtocolUI } from "./protocol.js?v=9";
 import { renderProtocol, runsOf, staffRuns, partial, COLORS } from "./protocol-render.js?v=6";
 import { sensHits, tasksIn, askText, readAnswer } from "./check.js?v=3";
+import { createNotify } from "./notify.js?v=1";
 import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail,
@@ -100,7 +101,8 @@ $("btnReset").onclick = async () => {
   catch(e){ say(/invalid-email/.test(e?.code || "") ? "כתובת המייל לא תקינה." : "השליחה לא הצליחה. נסו שוב בעוד כמה דקות."); }
 };
 $("btnOut").hidden = EMBED;   // בתוך הפורטל יוצאים מהכפתור של הפורטל
-$("btnOut").onclick = async () => { await signOut(auth); location.reload(); };
+const ntf = createNotify($("btnNtf"), { app, role: () => DEMO ? null : meRole });
+$("btnOut").onclick = async () => { await ntf.bye(); await signOut(auth); location.reload(); };
 
 // פעילות כאן נחשבת גם במסך שמסביב, כדי שהוא לא יצא לבד באמצע הישיבה
 let lastAct = 0;
@@ -126,6 +128,7 @@ async function boot(){
   $("btnNew").hidden = $("archAdd").hidden = !meInfo().admin;
   drawRoles();
   pui.update({ me: meInfo() });
+  ntf.start();
   await loadMeetings();
   watchArchive();
   watchConn(fdb, on => { online = on; showConn(); });
