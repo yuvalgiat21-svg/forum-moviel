@@ -258,3 +258,38 @@ body{font-family:Heebo,system-ui,-apple-system,sans-serif;background:var(--bg);c
 @media(min-width:640px){.chips{grid-template-columns:repeat(9,1fr)}}
 
 .conn.bad{color:#B3160B;font-weight:700}
+
+/* ---------- כותרות בכרטיס ---------- */
+.adds{display:flex;gap:8px;flex-wrap:wrap}
+.adds .add{flex:1 1 120px}
+.ithd{display:flex;align-items:center;gap:2px;border:0;border-bottom:2px solid var(--ac);border-radius:0;
+  background:transparent;padding:6px 0 2px}
+.ithd textarea{flex:1;min-width:0;min-height:0;resize:none;overflow:hidden;font-size:15px;font-weight:800;color:var(--ac)}
+.ithd .del{margin:0}
+.mv{border:0;background:transparent;color:var(--soft);font:inherit;font-size:12px;cursor:pointer;padding:6px 7px;border-radius:5px}
+.mv:hover{color:var(--ac)}
+.mv:disabled{opacity:.3;cursor:default}
+
+/* ---------- תצוגת מסמך חיה ---------- */
+.lay.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,42%);max-width:1560px;margin:0 auto}
+.lay.two .wrap{width:100%;max-width:none}
+.live{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  box-shadow:var(--shadow);overflow:hidden;position:sticky;top:12px;height:calc(100vh - 24px);margin:18px 0 12px 16px}
+.live[hidden],.lvf[hidden]{display:none}
+.lvb{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 12px;border-bottom:1px solid var(--line)}
+.lvb b{font-size:14px;color:var(--wine)}
+.lvx{margin-right:auto;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:13px;
+  font-weight:700;border-radius:8px;padding:7px 12px;cursor:pointer}
+.lvs{flex:1;min-height:0;overflow:auto;background:#fff;padding:20px 22px}
+.lvt{border:1px solid var(--line);background:transparent;color:var(--mut);font:inherit;font-size:13px;font-weight:700;
+  border-radius:8px;padding:7px 12px;cursor:pointer}
+.lvt[aria-pressed="true"]{background:var(--wine);border-color:var(--wine);color:#fff}
+.lvf{position:fixed;bottom:16px;left:16px;z-index:20;border:0;background:var(--wine);color:#fff;font:inherit;font-size:14.5px;
+  font-weight:700;border-radius:999px;padding:12px 18px;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer}
+@media(max-width:979px){
+  .lvt{display:none}
+  .live{position:fixed;inset:0;z-index:30;height:auto;margin:0;border:0;border-radius:0}
+  .lvs{padding:16px 14px 40px}
+  .lvopen{overflow:hidden}
+}
+@media print{.live,.lvf{display:none}}

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 
@@ -52,12 +52,14 @@
   </div>
 </header>
 
+<div class="lay" id="lay">
 <div class="wrap">
 
   <div class="mbar">
     <label for="msel">ישיבה</label>
     <select id="msel"></select>
     <button id="btnNew" class="nbtn" hidden>+ ישיבה חדשה</button>
+    <button id="liveTgl" class="lvt" type="button" aria-pressed="true">📄 תצוגת מסמך</button>
     <span id="conn" class="conn">מתחבר…</span>
   </div>
 
@@ -78,7 +80,7 @@
       <span class="sm">סעיף מסומן נצבע באדום, נשאר להנהלה בלבד ולא ייכנס לעדכון שמופץ לצוות. בספק — לסמן.</span>
     </div>
   </div>
-  <p class="hint">כתבו רק בכרטיס שלכם. כותרת קצרה מספיקה. אפשר להוסיף כמה סעיפים שרוצים.</p>
+  <p class="hint">כתבו רק בכרטיס שלכם. כותרת קצרה מספיקה. אפשר להוסיף כמה סעיפים שרוצים, ולחלק אותם לנושאים עם "הוסף כותרת".</p>
   <div id="roles" class="rgrid"></div>
 
   <h2 class="sec"><i>3</i>מעקב משימות מהפורום הקודם</h2>
@@ -117,8 +119,23 @@
     פרוטוקול חי · פורום מוביל · פנימיית מבואות ים — נשמר אוטומטית לכולם
   </footer>
 </div>
+
+<!-- המסמך כפי שהוא נראה עכשיו, מתעדכן תוך כדי כתיבה -->
+<aside class="live" id="live" aria-label="תצוגת מסמך חיה">
+  <div class="lvb">
+    <b>כך זה נראה עכשיו</b>
+    <div class="pr-tabs">
+      <button type="button" data-lv="full" aria-pressed="true">מלאה</button>
+      <button type="button" data-lv="staff" aria-pressed="false">לצוות</button>
+    </div>
+    <button type="button" id="liveX" class="lvx">סגירה</button>
+  </div>
+  <div class="lvs" id="liveScroll" tabindex="0"><div class="pr-doc" id="liveDoc"></div></div>
+</aside>
+</div>
+<button id="liveFab" class="lvf" type="button">📄 תצוגת מסמך</button>
 </div>
 
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

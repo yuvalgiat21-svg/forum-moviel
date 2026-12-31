@@ -9,6 +9,12 @@ export const esc = s => String(s == null ? "" : s)
   .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 const keep = (staff) => p => p && String(p.t || "").trim() && !(staff && p.s);
+// נקודה עם h:true היא כותרת. כותרת שלא נשארו תחתיה נקודות לא מוצגת, וכך גרסת הצוות לא חושפת נושא שכולו רגיש
+function points(list, k, live){
+  const a = (list || []).filter(p => k(p) || (p && p.h && String(p.t || "").trim()));
+  if(live) return a;   // בתצוגה החיה רואים כותרת מיד, גם לפני שכתבו תחתיה
+  return a.filter((p, i) => !p.h || (a[i + 1] && !a[i + 1].h));
+}
 const sensTag = (p, staff) => (!staff && p.s) ? ' <span class="pr-sens">🔒 להנהלה בלבד</span>' : "";
 
 export function heDate(iso){
@@ -17,7 +23,7 @@ export function heDate(iso){
 }
 
 /** doc = המסמך שבנה Claude; roles = ROLES מ-config.js */
-export function renderProtocol(doc, roles, { staff = false } = {}){
+export function renderProtocol(doc, roles, { staff = false, live = false } = {}){
   if(!doc) return "";
   const R = Object.fromEntries(roles.map(r => [r.id, r]));
   const nm = id => (R[id] ? R[id].name : id);
@@ -34,18 +40,22 @@ export function renderProtocol(doc, roles, { staff = false } = {}){
   }
   if(doc.summary) h += `<div class="pr-sum">${esc(doc.summary).replace(/\n/g, "<br>")}</div>`;
 
-  const secs = (doc.sections || []).map(s => ({ ...s, points: (s.points || []).filter(k) }))
+  const secs = (doc.sections || []).map(s => ({ ...s, points: points(s.points, k, live && !staff) }))
     .filter(s => s.points.length || (s.title && !s.role));
   if(secs.length){
     h += `<h3 class="pr-h">סבב עדכונים</h3>`;
     for(const s of secs){
       const r = R[s.role];
       const col = r ? r.color : "#8E033C";
-      h += `<section class="pr-sec" style="--ac:${esc(col)}"><div class="pr-who">${esc(s.title || nm(s.role))}`;
+      h += `<section class="pr-sec"${live ? ` data-role="${esc(s.role)}"` : ""} style="--ac:${esc(col)}"><div class="pr-who">${esc(s.title || nm(s.role))}`;
       if(r) h += ` <span>${esc(r.role)}</span>`;
-      h += `</div><ul>`;
-      for(const p of s.points) h += `<li>${esc(p.t)}${sensTag(p, staff)}</li>`;
-      h += `</ul></section>`;
+      h += `</div>`;
+      let ul = false;
+      for(const p of s.points){
+        if(p.h){ h += `${ul ? "</ul>" : ""}<div class="pr-sub">${esc(p.t)}</div>`; ul = false; continue; }
+        h += `${ul ? "" : "<ul>"}<li>${esc(p.t)}${sensTag(p, staff)}</li>`; ul = true;
+      }
+      h += `${ul ? "</ul>" : ""}</section>`;
     }
   }
 
@@ -107,7 +117,8 @@ export const PROTOCOL_CSS = `
 .pr-who{font-weight:800;color:var(--ac);font-size:15px}
 .pr-who span{font-weight:400;color:#8C8488;font-size:12.5px}
 .pr-sec ul,.pr-dec{padding-right:20px;margin:4px 0;font-size:14.5px}
-.pr-sec li,.pr-dec li{margin:3px 0}
+.pr-sub{font-weight:700;font-size:14.5px;margin:9px 0 0;break-after:avoid}
+.pr-sec li,.pr-dec li{white-space:pre-line;margin:3px 0}
 .pr-sens{display:inline-block;font-size:11.5px;font-weight:700;color:#C0252B;background:rgba(192,37,43,.1);border-radius:999px;padding:0 7px;margin-right:4px;white-space:nowrap}
 .pr-tbl{width:100%;border-collapse:collapse;font-size:13.5px;margin:4px 0 8px;text-align:right}
 .pr-tbl th{background:#8E033C;color:#fff;padding:6px 8px;font-size:12.5px}

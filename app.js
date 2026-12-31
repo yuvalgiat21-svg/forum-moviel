@@ -1,5 +1,6 @@
 import { firebaseConfig, ROLES } from "./config.js?v=2";
-import { createProtocolUI } from "./protocol.js?v=3";
+import { createProtocolUI } from "./protocol.js?v=4";
+import { renderProtocol } from "./protocol-render.js?v=2";
 import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail,
@@ -209,6 +210,7 @@ function openMeeting(id){
 
 /* =================== נוכחות =================== */
 function drawAtt(){
+  drawLive();
   const box = $("att");
   if(!box.dataset.built){
     for(const r of ROLES){
@@ -240,7 +242,9 @@ function drawAtt(){
 /* =================== כרטיסים =================== */
 function autoGrow(ta){ ta.style.height = "auto"; ta.style.height = (ta.scrollHeight + 2) + "px"; }
 
+// פריט עם h:true הוא כותרת. העדכונים שאחריו, עד הכותרת הבאה, שייכים אליה
 function itemNode(id, idx, it){
+  if(it.h) return headNode(it);
   const d = document.createElement("div");
   d.className = "it" + (it.s ? " sens" : "");
   const ta = document.createElement("textarea");
@@ -256,7 +260,27 @@ function itemNode(id, idx, it){
   return d;
 }
 
+function headNode(it){
+  const d = document.createElement("div"); d.className = "it ithd";
+  const ta = document.createElement("textarea");
+  ta.value = it.t || ""; ta.rows = 1; ta.placeholder = "כותרת, למשל: כללי"; ta.setAttribute("aria-label", "כותרת");
+  const btn = (cls, txt, label) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = txt;
+    if(label){ b.title = label; b.setAttribute("aria-label", label); }
+    return b;
+  };
+  d.append(ta, btn("mv up", "▲", "הזזת הכותרת למעלה"), btn("mv dn", "▼", "הזזת הכותרת למטה"), btn("del", "מחק"));
+  requestAnimationFrame(() => autoGrow(ta));
+  return d;
+}
+const itemsOf = id => ((mem[id] || {}).items || []).slice();
+function focusItem(id, i){
+  const n = document.querySelectorAll(`#roles [data-r="${id}"] .it`)[i];
+  if(n) n.querySelector("textarea").focus();
+}
+
 function drawRoles(){
+  drawLive();
   const host = $("roles");
   for(const r of ROLES){
     let c = host.querySelector(`[data-r="${r.id}"]`);
@@ -277,25 +301,51 @@ function drawRoles(){
         items.push({ t:"", s:false });
         saveItems(r.id, items);
       };
-      body.appendChild(add);
+      const addH = document.createElement("button");
+      addH.className = "add addh"; addH.type = "button"; addH.textContent = "+ הוסף כותרת";
+      addH.onclick = () => {
+        const items = itemsOf(r.id); items.push({ t:"", s:false, h:true });
+        saveItems(r.id, items); focusItem(r.id, items.length - 1);
+      };
+      const adds = document.createElement("div"); adds.className = "adds";
+      adds.append(add, addH); body.appendChild(adds);
       c.append(hd, body);
       host.appendChild(c);
     }
-    const body = c.querySelector(".body"), add = body.querySelector(".add");
+    const body = c.querySelector(".body"), add = body.querySelector(".adds");
     const items = (mem[r.id] || {}).items || [];
     const nodes = [...body.querySelectorAll(".it")];
     for(let i = 0; i < items.length; i++){
       let n = nodes[i];
+      if(n && n.classList.contains("ithd") !== !!items[i].h){   // במקום הזה יש עכשיו פריט מסוג אחר
+        const x = itemNode(r.id, i, items[i]); n.replaceWith(x); n = x;
+      }
       if(!n){ n = itemNode(r.id, i, items[i]); body.insertBefore(n, add); }
       const ta = n.querySelector("textarea"), cb = n.querySelector("input[type=checkbox]");
       if(document.activeElement !== ta && ta.value !== (items[i].t || "")){
         ta.value = items[i].t || ""; autoGrow(ta);
       }
-      if(cb.checked !== !!items[i].s){
+      if(cb && cb.checked !== !!items[i].s){
         cb.checked = !!items[i].s; n.classList.toggle("sens", cb.checked);
       }
       ta.oninput = () => { autoGrow(ta); queue(r.id, i, { t: ta.value }); };
-      cb.onchange = () => { n.classList.toggle("sens", cb.checked); queue(r.id, i, { s: cb.checked }); };
+      if(cb) cb.onchange = () => { n.classList.toggle("sens", cb.checked); queue(r.id, i, { s: cb.checked }); };
+      if(items[i].h){
+        const move = to => {
+          const a = itemsOf(r.id); if(to < 0 || to >= a.length) return;
+          a.splice(to, 0, a.splice(i, 1)[0]); saveItems(r.id, a);
+        };
+        n.querySelector(".up").onclick = () => move(i - 1);
+        n.querySelector(".dn").onclick = () => move(i + 1);
+        n.querySelector(".up").disabled = i === 0;
+        n.querySelector(".dn").disabled = i === items.length - 1;
+        ta.onkeydown = e => {   // Enter בכותרת פותח עדכון חדש מתחתיה
+          if(e.key !== "Enter" || e.isComposing) return;
+          e.preventDefault();
+          const a = itemsOf(r.id); a.splice(i + 1, 0, { t:"", s:false });
+          ta.blur(); saveItems(r.id, a); focusItem(r.id, i + 1);
+        };
+      }
       n.querySelector(".del").onclick = () => {
         const m = mem[r.id] || {};
         const a = (m.items || []).slice(); a.splice(i, 1);
@@ -305,6 +355,55 @@ function drawRoles(){
     for(let i = items.length; i < nodes.length; i++) nodes[i].remove();
   }
 }
+
+/* =================== תצוגת מסמך חיה =================== */
+let lvView = "full", lvRaf = 0, lvAt = null;
+const lvWide = matchMedia("(min-width:980px)");
+let lvOn = true; try{ lvOn = localStorage.getItem("fm_live") !== "0"; }catch(e){}
+function drawLive(role){
+  if(role) lvAt = role;
+  if(lvRaf) return;
+  lvRaf = requestAnimationFrame(() => { lvRaf = 0; paintLive(); });
+}
+function paintLive(){
+  const m = meetingsList.find(x => x.id === meetingId) || {};
+  const here = r => !!(mem[r.id] || {}).present;
+  const d = {
+    title: m.title || "פרוטוקול פורום מוביל", date: m.date || meetingId || "",
+    present: ROLES.filter(here).map(r => r.id), absent: ROLES.filter(r => !here(r)).map(r => r.id),
+    sections: ROLES.map(r => ({ role: r.id, points: (mem[r.id] || {}).items || [] })),
+    tasks: tsk.map(t => ({ t: t.title, who: t.who, due: t.due })),
+    followup: fu.map(t => ({ t: t.title, who: t.who, status: t.status })),
+  };
+  $("liveDoc").innerHTML = renderProtocol(d, ROLES, { staff: lvView === "staff", live: true });
+  // גוללים רק את חלון המסמך, אל החלק שנכתב עכשיו
+  const box = $("liveScroll"), s = lvAt && box.querySelector(`[data-role="${lvAt}"]`);
+  lvAt = null;
+  if(s){
+    const a = s.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if(a.bottom > b.bottom || a.top < b.top) box.scrollTop += a.height > b.height ? a.bottom - b.bottom + 12 : a.top - b.top - 12;
+  }
+}
+function showLive(open){   // במסך רחב: עמודה קבועה. במסך צר: חלון שנפתח בכפתור
+  const wide = lvWide.matches;
+  $("lay").classList.toggle("two", wide && lvOn);
+  $("live").hidden = wide ? !lvOn : !open;
+  $("liveFab").hidden = wide || !!open;
+  $("liveTgl").setAttribute("aria-pressed", String(lvOn));
+  document.documentElement.classList.toggle("lvopen", !wide && !!open);
+  if(!$("live").hidden) drawLive();
+}
+$("liveTgl").onclick = () => { lvOn = !lvOn; try{ localStorage.setItem("fm_live", lvOn ? "1" : "0"); }catch(e){} showLive(); };
+$("liveX").onclick = () => { if(lvWide.matches) $("liveTgl").onclick(); else { showLive(false); $("liveFab").focus(); } };
+$("liveFab").onclick = () => { showLive(true); $("liveX").focus(); };
+document.addEventListener("keydown", e => { if(e.key === "Escape" && !lvWide.matches && !$("live").hidden) $("liveX").onclick(); });
+lvWide.addEventListener("change", () => showLive());
+for(const b of document.querySelectorAll("[data-lv]")) b.onclick = () => {
+  lvView = b.dataset.lv;
+  for(const x of document.querySelectorAll("[data-lv]")) x.setAttribute("aria-pressed", String(x === b));
+  drawLive();
+};
+showLive();
 
 /* =================== שמירה =================== */
 // pend = מה שהוקלד כאן והשרת עוד לא אישר. עד לאישור יש ממנו עותק במכשיר, למקרה שהדף נסגר או שהאינטרנט נופל.
@@ -326,7 +425,7 @@ function hold(id, items){
   mem[id] = { ...(mem[id] || {}), items };
   pend[k] = { id, mid: meetingId, items, base, v: ++seq };
   try{ localStorage.setItem(k, JSON.stringify({ items, base })); }catch(e){}
-  showConn();
+  showConn(); drawLive(id);
   return k;
 }
 function queue(id, idx, patch){
@@ -380,6 +479,7 @@ addEventListener("beforeunload", e => { flushAll(); if(Object.keys(pend).length 
 
 /* =================== מעקב משימות =================== */
 function drawFu(){
+  drawLive();
   const tb = $("fu");
   tb.textContent = "";
   if(!fu.length){
@@ -414,6 +514,7 @@ function drawFu(){
 
 /* =================== משימות חדשות =================== */
 function drawTasks(){
+  drawLive();
   const h = $("tasks"); h.textContent = "";
   if(!tsk.length){
     const d = document.createElement("div"); d.className = "empty";
