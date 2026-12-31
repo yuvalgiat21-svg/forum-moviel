@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 
@@ -126,6 +126,20 @@
   <p class="hint">הישיבה לא מוקלטת: כל אחד ואחת אחראים על החלק שלהם. אחרי הישיבה הרישומים שלכם מחוברים לפרוטוקול אחד. לכל משתתף/ת יש שעתיים לאשר או לבקש תיקון, אחר כך יובל מאשר, ובסוף נועם חותם והפרוטוקול נשלח לצוות, בלי הסעיפים הרגישים. <b>מה שלא נכתב כאן לא ייכנס לפרוטוקול.</b></p>
   <div id="protoBox"><div class="empty">טוען…</div></div>
 
+  <div class="panel" id="ai" hidden>
+    <b>בדיקה עם קלוד</b>
+    <p class="hint">קלוד קורא את מה שנכתב ומציע משימות להמשך לפי המשמעות. שום משימה לא נכנסת בלי אישור שלך.</p>
+    <button id="aiGo" type="button" class="nbtn">🔍 בדוק את הפרוטוקול</button>
+    <button id="aiClear" type="button" class="lvt" hidden>ניקוי הבדיקה האחרונה</button>
+    <p id="aiMsg" role="status"></p>
+    <textarea id="aiAsk" rows="5" readonly hidden aria-label="הבקשה לקלוד"></textarea>
+    <div id="aiBack" hidden>
+      <a class="nbtn" id="aiOpen" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">פתיחת קלוד ↗</a>
+      <textarea id="aiAns" rows="4" placeholder="הדביקו כאן את התשובה של קלוד" aria-label="התשובה של קלוד"></textarea>
+    </div>
+    <div id="aiSens" hidden></div>
+  </div>
+
   <h2 class="sec"><i>6</i>ארכיון — עדכונים לצוות</h2>
   <p class="hint">כל העדכונים לצוות על הנעשה בפורום מוביל, לפי שנה וחודש.</p>
   <div id="arch"><div class="empty">טוען…</div></div>
@@ -157,6 +171,6 @@
 <button id="liveFab" class="lvf" type="button">📄 תצוגת מסמך</button>
 </div>
 
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>

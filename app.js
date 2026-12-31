@@ -1,7 +1,7 @@
 import { firebaseConfig, ROLES, BREAKFAST } from "./config.js?v=3";
 import { createProtocolUI } from "./protocol.js?v=8";
 import { renderProtocol, runsOf, staffRuns, partial, COLORS } from "./protocol-render.js?v=6";
-import { sensHits, tasksIn } from "./check.js?v=2";
+import { sensHits, tasksIn, askText, readAnswer } from "./check.js?v=3";
 import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail,
@@ -220,7 +220,8 @@ function openMeeting(id){
   unsubs = [];
   mem = {}; fu = []; tsk = [];
   proto = null; apprs = {};
-  drawAtt(); drawRoles(); drawTasks(); drawBrk(); $("fuMsg").textContent = "";
+  drawAtt(); drawRoles(); drawTasks(); drawBrk(); $("fuMsg").textContent = $("aiMsg").textContent = "";
+  $("aiBack").hidden = $("aiAsk").hidden = true; drawAi();
   $("fuAdd").hidden = !meInfo().admin;
   pui.reset(); pui.update({ proto: null, approvals: {} });
 
@@ -456,6 +457,9 @@ function paintHits(){
 const sugDone = {};
 const same = (a, b) => String(a || "").trim() === String(b || "").trim();
 function suggestions(){
+  // אחרי בדיקה של קלוד מוצג מה שהוא מצא, במקום ההצעות לפי מילים
+  const ai = aiGet();
+  if(ai) return ai.tasks.filter(x => !tsk.some(t => same(t.title, x.t))).map(x => ({ ...x, id: "ai", from: "", warn: uniq(sensHits(x.t).map(h => h.why)) }));
   const names = ROLES.map(r => r.name.split(" ")[0]), out = [];
   for(const r of ROLES){
     const m = mem[r.id] || {}, no = [...(m.tno || []), ...(sugDone[meetingId + r.id] || [])];
@@ -469,6 +473,50 @@ function suggestions(){
   }
   return out;
 }
+const aiKey = mid => "fm_ai:" + mid;   // תשובת הבדיקה נשמרת רק במכשיר הזה, עד שמאשרים או מוחקים
+function aiGet(mid = meetingId){ try{ return JSON.parse(localStorage.getItem(aiKey(mid))); }catch(e){ return null; } }
+function aiSet(v, mid = meetingId){ try{ v ? localStorage.setItem(aiKey(mid), JSON.stringify(v)) : localStorage.removeItem(aiKey(mid)); }catch(e){} }
+function aiDrop(mid, t){ const a = aiGet(mid); if(a){ a.tasks = a.tasks.filter(x => x.t !== t); aiSet(a, mid); } }
+function drawAi(){
+  const adm = !DEMO && !!meetingId && meInfo().admin; $("ai").hidden = !adm; if(!adm) return;
+  const a = aiGet(), box = $("aiSens"); box.textContent = ""; box.hidden = !(a && a.sens.length); $("aiClear").hidden = !a;
+  if(!box.hidden){
+    const b = document.createElement("b"); b.textContent = "אולי רגיש, כדאי לבדוק בסעיפים עצמם:"; const ul = document.createElement("ul");
+    for(const s of a.sens){ const li = document.createElement("li"); li.textContent = s; ul.appendChild(li); }
+    box.append(b, ul);
+  }
+}
+$("aiGo").onclick = () => {
+  const secs = [];
+  for(const r of ROLES){   // רק מה שהצוות רואה. מה שמוסתר לא יוצא מכאן
+    const lines = [], a = (mem[r.id] || {}).items || [];
+    a.forEach((it, i) => {
+      if(it.h){ let j = i + 1, any = false; for(; j < a.length && !a[j].h; j++) if(seen(a[j])) any = true; if(any && it.t) lines.push("[" + it.t.trim() + "]"); }
+      else if(seen(it)) lines.push("- " + seen(it));
+    });
+    if(lines.length) secs.push({ name: r.name, lines });
+  }
+  const say = t => { $("aiMsg").textContent = t; };
+  if(!secs.length){ say("עוד לא נכתב כלום בישיבה הזו."); return; }
+  const open = ROLES.reduce((n, r) => n + ((mem[r.id] || {}).items || []).filter(x => openHits(x).length).length, 0);
+  if(!confirm("הבקשה תכלול את מה שהצוות רואה בפרוטוקול, ותודבק על ידך בקלוד. מה שסומן להנהלה בלבד לא נכלל." + (open ? `\n\nשימו לב: יש ${open} סעיפים שאולי רגישים ועוד לא הוחלט לגביהם. הם ייכללו.` : "") + "\n\nלהמשיך?")) return;
+  const t = $("aiAsk"); t.value = askText(secs, [...tsk, ...fu.filter(x => x.status !== "done")].map(x => x.title).filter(Boolean)); t.hidden = false; t.focus(); t.select();
+  let ok = false; try{ ok = document.execCommand("copy"); }catch(e){}
+  if(ok) t.hidden = true;
+  $("aiBack").hidden = false; $("aiAns").value = "";
+  say(ok ? "הבקשה הועתקה. עכשיו: 1. פותחים את קלוד. 2. מדביקים ושולחים. 3. מעתיקים את התשובה ומדביקים אותה כאן למטה." : "העתיקו את הטקסט שמסומן, פתחו את קלוד והדביקו שם. את התשובה הדביקו כאן למטה.");
+};
+const seen = it => (it.s ? staffRuns(it).map(x => x[0]).join("") : String(it.t || "")).trim();
+$("aiAns").addEventListener("input", () => {
+  const v = $("aiAns").value; if(!v.trim()) return;
+  const a = readAnswer(v), say = t => { $("aiMsg").textContent = t; };
+  if(!a.tasks.length && !a.sens.length){ say("לא זיהיתי משימות בטקסט הזה. ודאו שהעתקתם את כל התשובה של קלוד."); return; }
+  aiSet(a); $("aiAns").value = ""; $("aiBack").hidden = $("aiAsk").hidden = true;
+  drawSug(); drawAi();
+  say(`נמצאו ${a.tasks.length} הצעות למשימות. הן מחכות לאישור שלך ב"משימות חדשות".`);
+  if(!$("sug").hidden) $("sug").scrollIntoView({ block: "center" });
+});
+$("aiClear").onclick = () => { aiSet(null); $("aiMsg").textContent = ""; for(const n of document.querySelectorAll("#sug .sg")) n.remove(); drawSug(); drawAi(); };
 let sugT = 0;
 const sugSoon = () => { clearTimeout(sugT); sugT = setTimeout(drawSug, 900); };   // לא קופץ באמצע מילה
 function drawSug(){
@@ -482,6 +530,7 @@ function drawSug(){
     const inp = (cls, v, ph) => { const x = document.createElement("input"); x.className = cls; x.value = v; x.placeholder = ph; x.setAttribute("aria-label", ph); x.oninput = () => { d.dataset.dirty = "1"; }; return x; };
     const t = inp("t", s.t, "המשימה"), who = inp("w", s.who, "אחריות"), due = inp("d", s.due, "יעד");
     const end = () => {
+      if(s.id === "ai"){ aiDrop(d.dataset.mid, s.t); d.remove(); drawSug(); return; }
       const key = d.dataset.mid + s.id; sugDone[key] = [...(sugDone[key] || []), s.t];
       const tno = uniq([...((mem[s.id] || {}).tno || []), ...sugDone[key]]);
       setDoc(doc(fdb, `meetings/${d.dataset.mid}/members/${s.id}`), { tno }, { merge: true }).catch(() => {});
@@ -491,7 +540,7 @@ function drawSug(){
     ok.onclick = () => { if(!t.value.trim()){ t.focus(); return; } putTask(t.value.trim(), who.value.trim(), due.value.trim()); end(); };
     no.onclick = end;
     const from = document.createElement("div"); from.className = "from";
-    from.textContent = "מתוך מה שכתב/ה " + s.from + (s.warn.length ? ` · ⚠️ אולי רגיש (${s.warn.join(", ")}). משימות מופיעות גם אצל הצוות` : "");
+    from.textContent = (s.id === "ai" ? "מהבדיקה של קלוד" : "מתוך מה שכתב/ה " + s.from) + (s.warn.length ? ` · ⚠️ אולי רגיש (${s.warn.join(", ")}). משימות מופיעות גם אצל הצוות` : "");
     if(s.warn.length) d.classList.add("warn");
     d.append(t, who, due, ok, no, from); host.querySelector(".sgl").appendChild(d);
   }
