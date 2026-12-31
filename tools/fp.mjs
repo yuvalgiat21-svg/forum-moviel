@@ -70,7 +70,7 @@ async function pull(id){
   if(!meeting) die(`לא נמצאה ישיבה ${id}`);
   const byRole = Object.fromEntries(members.map(m => [m.id, m]));
   return {
-    meetingId: id, title: meeting.title, date: meeting.date,
+    meetingId: id, title: meeting.title, date: meeting.date, breakfast: meeting.brk || "",
     roles: ROLES.map(r => ({ id: r.id, name: r.name, role: r.role })),
     present: ROLES.filter(r => (byRole[r.id] || {}).present).map(r => r.id),
     notes: ROLES.map(r => ({ role: r.id, items: ((byRole[r.id] || {}).items || []).filter(i => String(i.t || "").trim()) })).filter(x => x.items.length),

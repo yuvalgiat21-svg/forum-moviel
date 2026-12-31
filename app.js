@@ -1,6 +1,6 @@
-import { firebaseConfig, ROLES } from "./config.js?v=2";
-import { createProtocolUI } from "./protocol.js?v=7";
-import { renderProtocol, runsOf, staffRuns, partial, COLORS } from "./protocol-render.js?v=5";
+import { firebaseConfig, ROLES, BREAKFAST } from "./config.js?v=3";
+import { createProtocolUI } from "./protocol.js?v=8";
+import { renderProtocol, runsOf, staffRuns, partial, COLORS } from "./protocol-render.js?v=6";
 import { sensHits, tasksIn } from "./check.js?v=2";
 import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
@@ -156,23 +156,60 @@ async function newMeeting(){
   const id = `${yy}-${String(mm).padStart(2,"0")}-${String(dd).padStart(2,"0")}`;
   const title = `פורום מוביל · ${dd}.${mm}.${yy}`;
   await setDoc(doc(fdb,"meetings",id), { title, date:id, createdAt:Date.now() }, { merge:true });
-  // העתקת המשימות החדשות של הישיבה הקודמת למעקב של החדשה
-  try{
-    const prev = await getDocs(query(collection(fdb,"meetings"), orderBy("date","desc")));
-    const before = prev.docs.map(x => x.id).filter(x => x !== id)[0];
-    if(before){
-      const ts = await getDocs(collection(fdb,`meetings/${before}/tasks`));
-      let n = 0;
-      for(const t of ts.docs){
-        const v = t.data(); n++;
-        await setDoc(doc(fdb,`meetings/${id}/followup/${t.id}`),
-          { n, title:v.title||"", who:v.who||"", due:v.due||"", status:"" });
-      }
-    }
-  }catch(e){ /* אין קודמת — בסדר */ }
+  const had = meetingsList.find(x => x.id === id);
+  if(!(had && had.brk) && brkGuess(id)) await setDoc(doc(fdb,"meetings",id), { brk: brkGuess(id) }, { merge:true }).catch(() => {});
+  try{ await pullTasks(id); }catch(e){ /* אפשר למשוך אחר כך בכפתור */ }
   await loadMeetings();
   }catch(e){ alert("רק נועם או יובל יכולים לפתוח ישיבה חדשה."); }
 }
+
+// מה עובר מישיבה לישיבה: המשימות החדשות של הקודמת, וכל מה שהיה בה במעקב ועוד לא בוצע.
+// רק מוסיף מה שחסר, ולכן אפשר להפעיל שוב בלי כפילויות ובלי לאבד סטטוס שכבר סומן
+async function pullTasks(id){
+  const all = await getDocs(collection(fdb,"meetings"));
+  const before = all.docs.map(x => x.id).filter(x => x < id).sort().pop();
+  if(!before) return { before: "", n: 0, seen: 0 };
+  const [ts, pf, cf] = await Promise.all([`meetings/${before}/tasks`, `meetings/${before}/followup`, `meetings/${id}/followup`].map(p => getDocs(collection(fdb, p))));
+  const cur = cf.docs.map(d => ({ id: d.id, ...d.data() })), key = v => String(v.title || "").trim();
+  const src = [...pf.docs.map(d => ({ id: d.id, ...d.data() })).filter(v => v.status !== "done").sort((a, b) => (a.n||0) - (b.n||0)),
+               ...ts.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.at||0) - (b.at||0))].filter(key);
+  let n = Math.max(0, ...cur.map(v => v.n || 0)), added = 0;
+  for(const v of src){
+    if(cur.some(c => c.id === v.id || key(c) === key(v))) continue;
+    cur.push(v); added++;
+    await setDoc(doc(fdb, `meetings/${id}/followup/${v.id}`), { n: ++n, title: v.title, who: v.who || "", due: v.due || "", status: "" });
+  }
+  return { before, n: added, seen: src.length };
+}
+
+/* =================== סבב ארוחת בוקר =================== */
+const nameOf = id => (ROLES.find(r => r.id === id) || {}).name || "";
+const brkNext = id => BREAKFAST[(BREAKFAST.indexOf(id) + 1) % BREAKFAST.length];
+// לפי הסבב: מי שאחרי מי שהביא/ה בישיבה האחרונה שנרשמה. אם אין רישום, לא מנחשים
+function brkGuess(mid){
+  const last = meetingsList.filter(m => m.id < mid && BREAKFAST.includes(m.brk)).sort((a, b) => a.id < b.id ? 1 : -1)[0];
+  return last ? brkNext(last.brk) : "";
+}
+function drawBrk(){
+  const m = meetingsList.find(x => x.id === meetingId), box = $("brk");
+  box.hidden = !m; if(!m) return;
+  const adm = meInfo().admin, sel = $("brkSel"), now = BREAKFAST.includes(m.brk) ? m.brk : "", g = now ? "" : brkGuess(m.id);
+  if(!sel.options.length) for(const id of ["", ...BREAKFAST]) sel.add(new Option(id ? nameOf(id) : "לא נרשם", id));
+  sel.value = now; sel.hidden = !adm;
+  $("brkWho").hidden = adm; $("brkWho").textContent = now ? nameOf(now) : "לא נרשם";
+  $("brkNext").textContent = now ? "בפעם הבאה: " + nameOf(brkNext(now)) : g ? "לפי הסבב: " + nameOf(g) : "";
+  const ol = $("brkList"); ol.textContent = "";
+  for(const id of BREAKFAST){
+    const li = document.createElement("li"); li.textContent = nameOf(id) + (id === now ? " · היום" : now && id === brkNext(now) ? " · הבא בתור" : "");
+    if(id === now) li.className = "now"; ol.appendChild(li);
+  }
+}
+$("brkSel").onchange = () => {
+  const m = meetingsList.find(x => x.id === meetingId), v = $("brkSel").value; if(!m) return;
+  const old = m.brk; m.brk = v; drawBrk(); drawLive();
+  setDoc(doc(fdb, "meetings", m.id), { brk: v }, { merge: true })
+    .then(() => { savedAt = Date.now(); failed = false; showConn(); }, () => { m.brk = old; drawBrk(); drawLive(); saveFail(); });
+};
 
 function openMeeting(id){
   if(meetingId === id) return;
@@ -183,11 +220,15 @@ function openMeeting(id){
   unsubs = [];
   mem = {}; fu = []; tsk = [];
   proto = null; apprs = {};
-  drawAtt(); drawRoles(); drawTasks();
+  drawAtt(); drawRoles(); drawTasks(); drawBrk(); $("fuMsg").textContent = "";
+  $("fuAdd").hidden = !meInfo().admin;
   pui.reset(); pui.update({ proto: null, approvals: {} });
 
   const base = `meetings/${id}`;
   let first = true;
+  unsubs.push(onSnapshot(doc(fdb, base), s => {   // מי הביא/ה ארוחת בוקר, גם כשמישהו אחר שינה
+    const m = meetingsList.find(x => x.id === id); if(m && s.exists()){ m.brk = s.data().brk || ""; drawBrk(); drawLive(); }
+  }, () => {}));
   unsubs.push(onSnapshot(collection(fdb,`${base}/members`), s => {
     mem = {}; s.forEach(d => mem[d.id] = d.data());
     if(first){ first = false; restoreDrafts(id); }
@@ -648,7 +689,7 @@ function paintLive(){
   const m = meetingsList.find(x => x.id === meetingId) || {};
   const here = r => !!(mem[r.id] || {}).present;
   const d = {
-    title: m.title || "פרוטוקול פורום מוביל", date: m.date || meetingId || "",
+    breakfast: m.brk || "", title: m.title || "פרוטוקול פורום מוביל", date: m.date || meetingId || "",
     present: ROLES.filter(here).map(r => r.id), absent: ROLES.filter(r => !here(r)).map(r => r.id),
     sections: ROLES.map(r => ({ role: r.id, points: (mem[r.id] || {}).items || [] })),
     tasks: tsk.map(t => ({ t: t.title, who: t.who, due: t.due })),
@@ -789,11 +830,33 @@ function drawFu(){
       ).catch(saveFail);
       box.appendChild(b);
     }
+    if(meInfo().admin){
+      const x = mkBtn("del", "✕", "הסרה מהמעקב");
+      x.onclick = () => { if(confirm("להסיר מהמעקב את: " + r.title + "?")) deleteDoc(doc(fdb, `meetings/${meetingId}/followup/${r.id}`)).catch(saveFail); };
+      box.appendChild(x);
+    }
     td5.appendChild(box);
     tr.append(cell(r.n,"w"), cell(r.title), cell(r.who,"w"), cell(r.due,"w"), td5);
     tb.appendChild(tr);
   }
 }
+
+function addFu(){
+  const t = $("ft").value.trim(); if(!t || !meetingId) return;
+  setDoc(doc(fdb, `meetings/${meetingId}/followup/f${Date.now()}`), { n: Math.max(0, ...fu.map(x => x.n || 0)) + 1, title: t, who: $("fw").value.trim(), due: $("fd").value.trim(), status: "" }).catch(saveFail);
+  $("ft").value = $("fw").value = $("fd").value = ""; $("ft").focus();
+}
+$("fb").onclick = addFu;
+for(const i of ["ft","fw","fd"]) $(i).addEventListener("keydown", e => { if(e.key === "Enter") addFu(); });
+$("fuPull").onclick = async () => {
+  const id = meetingId, say = t => { if(id === meetingId) $("fuMsg").textContent = t; }; if(!id) return;
+  $("fuPull").disabled = true; say("בודק…");
+  try{
+    const r = await pullTasks(id), d = r.before.split("-").reverse().map(Number).join(".");
+    say(!r.before ? "אין ישיבה קודמת." : r.n ? `נוספו ${r.n} משימות מהישיבה של ${d}.` : r.seen ? "כל המשימות הפתוחות כבר כאן." : `בישיבה של ${d} לא נרשמו משימות באתר.`);
+  }catch(e){ say("המשיכה לא הצליחה. נסו שוב."); }
+  $("fuPull").disabled = false;
+};
 
 /* =================== משימות חדשות =================== */
 function drawTasks(){

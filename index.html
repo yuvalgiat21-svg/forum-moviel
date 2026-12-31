@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 
@@ -68,6 +68,12 @@
   <div class="panel">
     <div id="att" class="chips"></div>
     <div class="attline" id="attline">—</div>
+    <div class="brk" id="brk" hidden>
+      <label for="brkSel">🥐 ארוחת בוקר:</label>
+      <select id="brkSel" hidden></select><b id="brkWho" hidden></b>
+      <span id="brkNext"></span>
+      <details><summary>כל הסבב</summary><ol id="brkList"></ol></details>
+    </div>
   </div>
 
   <h2 class="sec"><i>2</i>סבב עדכונים</h2>
@@ -84,11 +90,20 @@
   <div id="roles" class="rgrid"></div>
 
   <h2 class="sec"><i>3</i>מעקב משימות מהפורום הקודם</h2>
-  <p class="hint">סמנו סטטוס לכל משימה.</p>
+  <p class="hint">מה תוכנן ומה בוצע. סמנו סטטוס לכל משימה. משימה שלא סומנה ✅ תעבור גם לישיבה הבאה.</p>
   <div class="tblwrap"><table class="tbl"><thead><tr>
     <th class="c1">#</th><th>משימה</th><th class="c2">אחריות</th>
     <th class="c3">יעד</th><th class="c4">סטטוס</th>
   </tr></thead><tbody id="fu"><tr><td colspan="5" class="empty">טוען…</td></tr></tbody></table></div>
+  <div id="fuAdd" hidden>
+    <div class="newrow">
+      <input class="t" id="ft" placeholder="הוספת משימה ישנה למעקב" aria-label="הוספת משימה ישנה למעקב">
+      <input id="fw" placeholder="אחריות" aria-label="אחריות">
+      <input id="fd" placeholder="יעד" aria-label="יעד">
+      <button id="fb" type="button">הוסף</button>
+    </div>
+    <p class="hint"><button id="fuPull" class="lvt" type="button">⤵ משיכת משימות מהישיבה הקודמת</button> <span id="fuMsg" role="status"></span></p>
+  </div>
 
   <h2 class="sec"><i>4</i>משימות חדשות</h2>
   <p class="hint">מה, על מי, עד מתי.</p>
@@ -142,6 +157,6 @@
 <button id="liveFab" class="lvf" type="button">📄 תצוגת מסמך</button>
 </div>
 
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>

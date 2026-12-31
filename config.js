@@ -27,3 +27,6 @@ export const ROLES = [
   { id: "yossi",  name: "יוסי לוי",      role: "מנהל לוגיסטי",                      color: "#8A6612" },
   { id: "itzik",  name: "איציק רוזנברג", role: "מנהל ימאות",                        color: "#1F4E79" },
 ];
+
+// סדר הסבב של ארוחת הבוקר. רק הסדר, בלי תאריכים: ישיבה שנדחתה פשוט מזיזה את התור
+export const BREAKFAST = ["yuval", "noam", "danit", "roi", "roni", "hani", "itzik", "yossi", "paz"];

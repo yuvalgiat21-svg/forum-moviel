@@ -358,3 +358,12 @@ body{font-family:Heebo,system-ui,-apple-system,sans-serif;background:var(--bg);c
   .fmt{gap:0}.fmt button{min-width:29px}.fmt .fn{padding:0 5px}.fmt .fx{padding:0 6px;margin-inline-start:auto}
   .sg .w,.sg .d{flex:1 1 40%}.sg button{flex:1 1 40%}
 }
+
+/* ---------- ארוחת בוקר ומעקב ---------- */
+.brk{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:11px;padding-top:11px;border-top:1px dashed var(--line);font-size:14px}
+.brk[hidden]{display:none}
+.brk label{font-weight:700}.brk span{color:var(--mut)}
+.brk select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:7px;padding:5px 8px}
+.brk details{flex:1 1 100%}.brk summary{cursor:pointer;color:var(--mut);font-size:13px}
+.brk ol{margin:6px 0 0;padding-inline-start:22px}.brk .now{font-weight:800}
+#fuAdd{margin-top:10px}

@@ -71,6 +71,7 @@ export function renderProtocol(doc, roles, { staff = false, live = false } = {})
     if((doc.absent || []).length) h += ` · <b>לא נכחו:</b> ${esc(doc.absent.map(nm).join(", "))}`;
     h += `</p>`;
   }
+  if(!staff && R[doc.breakfast]) h += `<p class="pr-att"><b>🥐 ארוחת בוקר:</b> ${esc(nm(doc.breakfast))}</p>`;
   if(doc.summary) h += `<div class="pr-sum">${esc(doc.summary).replace(/\n/g, "<br>")}</div>`;
 
   const secs = (doc.sections || []).map(s => ({ ...s, points: points(s.points, keepPt(staff), live && !staff) }))
