@@ -3,7 +3,7 @@ import { createProtocolUI } from "./protocol.js?v=10";
 import { renderProtocol, runsOf, staffRuns, partial, COLORS } from "./protocol-render.js?v=6";
 import { sensHits, tasksIn, askText, readAnswer } from "./check.js?v=3";
 import { createNotify } from "./notify.js?v=1";
-import { createMail } from "./mail.js?v=1";
+import { createMail } from "./mail.js?v=2";
 import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail,
@@ -24,7 +24,7 @@ const ST = [["done","✅"],["prog","🟡"],["no","❌"]];
 let me = null;
 let meetingId = null, unsubs = [];
 let mem = {}, fu = [], tsk = [], arch = [];
-let proto = null, apprs = {}, meRole = null, noamMail = "", meetingsList = [];
+let mbox = null, proto = null, apprs = {}, meRole = null, noamMail = "", meetingsList = [];
 const DEMO = new URLSearchParams(location.search).has("demo");
 const WANT = new URLSearchParams(location.search).get("m");
 
@@ -130,7 +130,10 @@ async function boot(){
   drawRoles();
   pui.update({ me: meInfo() });
   ntf.start();
-  createMail($("mailBox"), { app, onInfo: mail => pui.update({ mail }) }).start(meRole);
+  mbox = createMail($("mailBox"), { app, onInfo: mail => pui.update({ mail }), signed: () => {
+    const v = proto && proto.kind === "staff" && proto.ver, y = apprs && apprs.yuval, n = apprs && apprs.noam;
+    return v && y && y.ok && y.ver === v && n && n.ok && n.ver === v ? { id: meetingId, ver: v, at: n.at, date: String((proto.doc || {}).date || meetingId).split("-").reverse().map(Number).join(".") } : null; } });
+  mbox.start(meRole);
   await loadMeetings();
   watchArchive();
   watchConn(fdb, on => { online = on; showConn(); });
@@ -257,10 +260,10 @@ function openMeeting(id){
     tsk = s.docs.map(d => ({ id:d.id, ...d.data() })); drawTasks();
   }));
   unsubs.push(onSnapshot(doc(fdb,`${base}/protocol/main`), s => {
-    proto = s.exists() ? s.data() : null; pui.update({ proto });
+    proto = s.exists() ? s.data() : null; pui.update({ proto }); if(mbox) mbox.refresh();
   }, () => pui.update({ proto: null })));
   unsubs.push(onSnapshot(collection(fdb,`${base}/approvals`), s => {
-    apprs = {}; s.forEach(d => apprs[d.id] = d.data()); pui.update({ approvals: apprs });
+    apprs = {}; s.forEach(d => apprs[d.id] = d.data()); pui.update({ approvals: apprs }); if(mbox) mbox.refresh();
   }, () => {}));
 }
 

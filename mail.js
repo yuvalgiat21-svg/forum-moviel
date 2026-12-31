@@ -46,13 +46,14 @@ export function peopleOf(rows){
   return { good, bad };
 }
 
-export function createMail(host, { app, onInfo }){
+export function createMail(host, { app, onInfo, signed }){
   const db = getDatabase(app), r = p => ref(db, `${P}/${p}`); let S = null, open = false, busy = false, msg = "";
   const list = () => Object.entries((S || {}).list || {}).filter(([, x]) => x && x.e).sort((a, b) => a[1].n.localeCompare(b[1].n, "he"));
   const act = async (f, done) => { if(busy) return; busy = true; try{ await f(); msg = done || ""; }catch(e){ console.error(e); msg = /[א-ת]/.test(e.message) ? e.message : "הפעולה לא נשמרה. נסו שוב."; } busy = false; draw(); };
   const info = (on, n) => set(r("info"), { on: !!on, n });
   function draw(){
     const L = list(), on = !!S.on, t = S.test, keep = ["mlN", "mlE"].map(i => (document.getElementById(i) || {}).value || "");
+    const g = signed(), gr = g && (S.res || {})[g.id], now = g && L.length && !(gr && gr.ver === g.ver) && !(on && S.on < g.at) && Date.now() - g.at < 3 * 864e5;
     const last = Object.entries(S.res || {}).sort().pop(), fails = last ? Object.entries(((S.sent || {})[last[0]] || {})[last[1].ver] || {}).filter(([, x]) => x.s !== "ok").map(([k]) => ((S.list || {})[k] || {}).n || "כתובת שנמחקה") : [];
     host.hidden = false;
     host.innerHTML = `<details${open ? " open" : ""}><summary><b>📧 רשימת התפוצה לצוות</b> · ${L.length} אנשים · ${on ? "שליחה אוטומטית פועלת" : "שליחה אוטומטית כבויה"}</summary>
@@ -60,6 +61,7 @@ export function createMail(host, { app, onInfo }){
       <div class="su-up"><button type="button" class="pr-fix" id="mlX">📎 טעינה מקובץ אקסל</button><input type="file" id="mlF" accept=".xlsx" hidden>
       <button type="button" class="pr-fix" id="mlT">✉️ מייל ניסיון אליי</button>
       <button type="button" class="${on ? "pr-fix" : "pr-ok"}" id="mlO">${on ? "כיבוי השליחה האוטומטית" : "הפעלת השליחה האוטומטית"}</button></div>
+      ${now ? `<div class="su-up"><button type="button" class="pr-ok" id="mlNow">📤 שליחת העדכון שנחתם במייל ל-${L.length} אנשים</button></div>` : g && on && S.on < g.at && !(gr && gr.ver === g.ver) ? `<p class="hint">⏳ העדכון שנחתם מחכה לשליחה: כמה דקות, ולא בין 20:00 ל-08:00.</p>` : ""}
       <p role="status" class="ml-msg">${esc(msg)}</p>
       ${t ? `<p class="hint">מייל ניסיון: ${t.ok === true ? "✅ נשלח" : t.ok === false ? "❌ לא נשלח, צריך לבדוק את חיבור התיבה" : "⏳ מחכה לשרת (כמה דקות, לא בין 20:00 ל-08:00)"}</p>` : ""}
       ${last ? `<p class="hint">שליחה אחרונה: ${last[1].ok} נשלחו${last[1].bad ? `, ${last[1].bad} לא נשלחו: ${esc(fails.join(", "))}` : ""}</p>` : ""}
@@ -81,6 +83,8 @@ export function createMail(host, { app, onInfo }){
       await set(r("list/" + await key(e)), { n, e }); $("mlN").value = $("mlE").value = ""; await info(S.on, list().length);
     }, "נוסף לרשימה.");
     host.querySelectorAll("[data-ml]").forEach(b => b.onclick = () => { const x = S.list[b.dataset.ml]; if(confirm(`להסיר את ${x.n} מרשימת התפוצה?`)) act(async () => { await remove(r("list/" + b.dataset.ml)); await info(S.on, list().length); }, "הוסר מהרשימה."); });
+    if($("mlNow")) $("mlNow").onclick = () => { if(confirm(`העדכון לצוות של הישיבה ${g.date}, שנועם חתם עליו, יישלח במייל ל-${L.length} אנשים. אי אפשר לבטל אחרי השליחה. גם השליחה האוטומטית תופעל לפעמים הבאות. לשלוח?`))
+      act(async () => { await set(r("on"), g.at - 1); await info(true, L.length); }, "השליחה אושרה. המיילים יוצאים בדקות הקרובות. בין 20:00 ל-08:00 הם מחכים לבוקר."); };
     $("mlT").onclick = () => act(() => set(r("test"), { at: Date.now() }), "הבקשה נשמרה. המייל יגיע אליך בעוד כמה דקות.");
     $("mlO").onclick = () => {
       if(!on && !L.length) return act(() => { throw new Error("הרשימה ריקה."); });
@@ -88,7 +92,7 @@ export function createMail(host, { app, onInfo }){
         act(async () => { await set(r("on"), on ? 0 : Date.now()); await info(!on, L.length); });
     };
   }
-  return { start(role){
+  return { refresh(){ if(S && !busy) draw(); }, start(role){
     onValue(r("info"), s => onInfo(s.val() || {}), () => {});
     if(role === "yuval") onValue(ref(db, P), s => { S = s.val() || {}; draw(); }, () => { host.hidden = true; });
   } };
