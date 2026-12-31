@@ -1,7 +1,7 @@
 import { firebaseConfig, ROLES } from "./config.js?v=2";
-import { createProtocolUI } from "./protocol.js?v=6";
-import { renderProtocol, runsOf, COLORS } from "./protocol-render.js?v=4";
-import { sensWhy, tasksIn } from "./check.js?v=1";
+import { createProtocolUI } from "./protocol.js?v=7";
+import { renderProtocol, runsOf, staffRuns, partial, COLORS } from "./protocol-render.js?v=5";
+import { sensHits, tasksIn } from "./check.js?v=2";
 import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail,
@@ -247,12 +247,12 @@ function autoGrow(ta){ ta.style.height = "auto"; ta.style.height = (ta.scrollHei
 function itemNode(id, idx, it){
   if(it.h) return headNode(it);
   const d = document.createElement("div");
-  d.className = "it" + (it.s ? " sens" : "");
+  d.className = "it" + (it.s && !partial(it) ? " sens" : "");
   const ta = editor(it);
   const row = document.createElement("div"); row.className = "row";
   const lb = document.createElement("label"); lb.className = "lbl";
-  const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.s;
-  lb.append(cb, document.createTextNode("רגיש — להנהלה בלבד"));
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.s && !partial(it);
+  lb.append(cb, document.createTextNode("כל הסעיף להנהלה בלבד"));
   const del = document.createElement("button");
   del.className = "del"; del.type = "button"; del.textContent = "מחק";
   row.append(lb, ...tools("הסעיף"), del); row.querySelector(".ins").after(mkBtn("ins insh", "+ כותרת", "הוספת כותרת חדשה מתחת")); d.append(ta, row);
@@ -263,25 +263,27 @@ const hex = c => {   // צבע מהדפדפן, בכל צורה, אל המספר 
   const m = String(c || "").match(/\d+/g), s = /^#/.test(c) ? c : m && m.length >= 3 ? "#" + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, "0")).join("") : "";
   return (Object.entries(COLORS).find(([, v]) => v.toLowerCase() === s.toLowerCase()) || [""])[0];
 };
-function readRuns(root){
+function readRuns(root, raw){
   const out = [];
   const add = (t, f) => { const l = out[out.length - 1]; if(l && l[1] === f) l[0] += t; else if(t) out.push([t, f]); };
-  const walk = (n, b, u, c) => {
+  const walk = (n, b, u, c, m) => {
     for(const x of n.childNodes){
-      if(x.nodeType === 3){ add(x.data.replace(/\u00a0/g, " "), (b ? "b" : "") + (u ? "u" : "") + c); continue; }
+      if(x.nodeType === 3){ add(x.data.replace(/\u00a0/g, " "), (b ? "b" : "") + (u ? "u" : "") + c + (m ? "x" : "")); continue; }
       if(x.nodeType !== 1) continue;
       if(x.tagName === "BR"){ add("\n", ""); continue; }
       if(/^(DIV|P)$/.test(x.tagName) && out.length) add("\n", "");
       const w = x.style.fontWeight, d = x.style.textDecorationLine || x.style.textDecoration || "", col = x.getAttribute("color") || x.style.color;
-      walk(x, w ? /bold|[6-9]00/.test(w) : b || /^(B|STRONG)$/.test(x.tagName), u || x.tagName === "U" || d.includes("underline"), col ? hex(col) : c);
+      walk(x, w ? /bold|[6-9]00/.test(w) : b || /^(B|STRONG)$/.test(x.tagName), u || x.tagName === "U" || d.includes("underline"), col ? hex(col) : c, m || x.tagName === "MARK");
     }
   };
-  walk(root, false, false, "");
+  walk(root, false, false, "", false);
+  if(raw) return out;
   // הדפדפן מוסיף ירידת שורה אחת בסוף רק כדי שהסמן ייראה
   const l = out[out.length - 1];
   if(l && l[0].endsWith("\n")){ l[0] = l[0].slice(0, -1); if(!l[0]) out.pop(); }
   return out;
 }
+const hasX = r => r.some(([t, f]) => f.includes("x") && t.trim());
 const packRuns = r => ({ t: r.map(x => x[0]).join(""), r: r.some(x => x[1]) ? r : undefined });
 function paintRuns(root, it){
   root.textContent = "";
@@ -290,7 +292,7 @@ function paintRuns(root, it){
     if(!t) continue;
     let n = document.createTextNode(t); const c = COLORS[(f.match(/[123]/) || [])[0]];
     const wrap = (tag, col) => { const e = document.createElement(tag); if(col) e.setAttribute("color", col); e.appendChild(n); n = e; };
-    if(c) wrap("font", c); if(f.includes("u")) wrap("u"); if(f.includes("b")) wrap("b");
+    if(c) wrap("font", c); if(f.includes("u")) wrap("u"); if(f.includes("b")) wrap("b"); if(f.includes("x")) wrap("mark");
     root.appendChild(n);
   }
   if(String(it.t || "").endsWith("\n")) root.appendChild(document.createElement("br"));
@@ -305,7 +307,13 @@ function editor(it){
   paintRuns(e, it);
   // הדבקה וגרירה נכנסות כטקסט נקי, בלי עיצוב ממקומות אחרים
   const plain = s => document.execCommand("insertText", false, String(s || "").replace(/\r/g, ""));
-  e.addEventListener("paste", x => { x.preventDefault(); plain(x.clipboardData.getData("text/plain")); });
+  // מילים שהיו מוסתרות מהצוות נשארות מוסתרות גם אחרי גזירה והדבקה
+  const took = () => { const s = selOf(e); if(s) lastX = s.some ? norm(getSelection().toString()) : ""; };
+  e.addEventListener("copy", took); e.addEventListener("cut", took);
+  e.addEventListener("paste", x => {
+    x.preventDefault(); const s = x.clipboardData.getData("text/plain"); plain(s);
+    if(lastX && norm(s) === lastX){ const r = getSelection().getRangeAt(0), b = offOf(e, r.startContainer, r.startOffset); setX(e, b - s.replace(/\r/g, "").length, b, true); }
+  });
   e.addEventListener("drop", x => x.preventDefault());
   e.addEventListener("keydown", x => { if(x.key === "Enter" && !x.isComposing){ x.preventDefault(); document.execCommand("insertLineBreak"); } });
   e.addEventListener("beforeinput", x => { if(/^format(?!Bold|Underline|FontColor)/.test(x.inputType)) x.preventDefault(); });
@@ -328,45 +336,127 @@ function fmtBar(card){
     };
     bar.appendChild(b); return b;
   };
+  const h = mkBtn("fx", "🔒 להנהלה", "הסתרת המילים המסומנות מהצוות, או ביטול ההסתרה");
+  for(const v of ["pointerdown", "mousedown"]) h.addEventListener(v, x => x.preventDefault());
+  h.onclick = () => {
+    const s = e && e.isConnected && selOf(e);
+    if(!s){ h.textContent = "סמנו קודם מילים"; setTimeout(() => { h.textContent = "🔒 להנהלה"; }, 1800); return; }
+    setX(e, s.a, s.b, !s.all);
+  };
   put("fb", "B", "הדגשה", "bold"); put("fu", "U", "קו תחתון", "underline");
   for(const [k, n] of [[1, "אדום"], [2, "כחול"], [3, "ירוק"]]) put("fc", "", "צבע " + n, "foreColor", () => COLORS[k]).style.setProperty("--c", COLORS[k]);
   put("fn", "ללא צבע", "החזרה לצבע הרגיל", "foreColor", () => "#000000");
+  bar.appendChild(h);
   return bar;
 }
 
-/* ---------- הצעות: אולי רגיש, אולי משימה ---------- */
-// it.nx = הצעות שכבר נדחו בסעיף הזה. נשמר עם הסעיף, כדי שההצעה לא תחזור אצל אף אחד
-const openSens = it => it.s ? [] : sensWhy(it.t).filter(w => !(it.nx || []).includes(w));
-const same = (a, b) => String(a || "").trim() === String(b || "").trim();
+/* ---------- הצעות: אולי רגיש ---------- */
+// it.nx = סיבות שכבר נדחו בסעיף הזה. נשמר עם הסעיף, כדי שההצעה לא תחזור אצל אף אחד
+function openHits(it){
+  if(it.s && !partial(it)) return [];
+  const hid = []; let o = 0;
+  for(const [t, f] of runsOf(it)){ if(f.includes("x")) hid.push([o, o + t.length]); o += t.length; }
+  // מוסתר רק אם כל האותיות של המילה מוסתרות
+  const covered = h => { let c = 0; for(const [a, b] of hid) c += Math.max(0, Math.min(b, h.b) - Math.max(a, h.a)); return c >= h.b - h.a; };
+  return sensHits(it.t).filter(h => !(it.nx || []).includes(h.why) && !covered(h));
+}
+const uniq = a => [...new Set(a)];
 function drawHint(n, r, i){
   const it = itemsOf(r.id)[i]; if(!it) return;
-  const why = openSens(it);
-  // משימות מופיעות גם אצל הצוות, ולכן לא מציעים משימה מתוך סעיף רגיש או שאולי רגיש
-  const task = it.h || it.s || why.length ? "" : tasksIn(it.t).find(x => !(it.nx || []).includes(x) && !tsk.some(t => same(t.title, x))) || "";
-  const key = why.length ? "s:" + why.join() : task ? "t:" + task : "";
-  let b = n.querySelector(".tip");
-  if((b ? b.dataset.k : "") === key) return;
-  if(b) b.remove();
-  if(!key) return;
-  b = document.createElement("div"); b.className = "tip"; b.dataset.k = key;
-  const say = document.createElement("span");
-  const set = patch => { const a = itemsOf(r.id); a[i] = { ...a[i], ...patch }; saveItems(r.id, a); };
-  const skip = more => set({ nx: [...(itemsOf(r.id)[i].nx || []), ...more] });
-  const act = (txt, fn, cls) => { const x = mkBtn("tipb" + (cls || ""), txt); x.onclick = fn; b.appendChild(x); };
-  b.appendChild(say);
-  if(why.length){
-    say.textContent = (it.h ? "כותרת מופיעה גם אצל הצוות. אולי רגיש: " : "אולי רגיש: ") + why.join(", ");
-    if(!it.h) act("לסמן כרגיש", () => set({ s: true }), " main");
-    act("זה בסדר", () => skip(why));
-  }else{
-    const who = r.name.split(" ")[0];
-    say.textContent = "אולי משימה: " + task;
-    act(`להוסיף למשימות (${who})`, () => putTask(task, who, ""), " main");
-    act("לא משימה", () => skip([task]));
-  }
-  if(it.h) n.appendChild(b); else n.querySelector(".row").before(b);
+  hitsSoon();
+  const hits = openHits(it), why = uniq(hits.map(h => h.why)), words = uniq(hits.map(h => it.t.slice(h.a, h.b).trim()));
+  const row = n.querySelector(".row"), ta = n.querySelector(".tx");
+  const box = (cls, key, fill) => {
+    let b = n.querySelector("." + cls);
+    if((b ? b.dataset.k : "") === key) return;
+    const nb = key && document.createElement("div");
+    if(nb){ nb.className = cls + " tipx"; nb.dataset.k = key; fill(nb); }
+    if(b) nb ? b.replaceWith(nb) : b.remove(); else if(nb) it.h ? n.appendChild(nb) : row.before(nb);
+  };
+  const say = (b, txt) => { const s = document.createElement("span"); s.textContent = txt; b.appendChild(s); };
+  const act = (b, txt, fn, cls) => {
+    const x = mkBtn("tipb" + (cls || ""), txt);
+    for(const v of ["pointerdown", "mousedown"]) x.addEventListener(v, e => e.preventDefault());   // הסימון של המילים נשאר
+    x.onclick = fn; b.appendChild(x);
+  };
+  box("tip", why.length ? why.join() + "|" + words.join() : "", b => {
+    say(b, (it.h ? "כותרת מופיעה גם אצל הצוות. " : "") + `אולי רגיש (${why.join(", ")}): ` + words.map(w => `"${w}"`).join(", "));
+    if(!it.h){
+      act(b, "🔒 את המסומן רק להנהלה", () => {
+        const s = selOf(ta), now = openHits(itemsOf(r.id)[i]);   // סימנתם מילים בעצמכם? רק הן יוסתרו
+        const x = withX(readRuns(ta), s ? [[s.a, s.b]] : now.map(h => [h.a, h.b]), true);
+        paintRuns(ta, packRuns(x)); ta.dispatchEvent(new Event("input"));
+      }, " main");
+      act(b, "את כל הסעיף", () => setWhole(r.id, i, true));
+    }
+    act(b, "זה בסדר", () => { const a = itemsOf(r.id); a[i] = { ...a[i], nx: uniq([...(a[i].nx || []), ...why]) }; saveItems(r.id, a); });
+  });
+  const st = partial(it) ? staffRuns(it).map(x => x[0]).join("").trim() || "כלום, הסעיף לא יופיע" : "";
+  box("seen", st, b => {
+    say(b, "הצוות יראה: " + st);
+    act(b, "ביטול ההסתרה", () => setWhole(r.id, i, false));
+  });
 }
-const drawHints = () => { for(const r of ROLES) document.querySelectorAll(`#roles [data-r="${r.id}"] .it`).forEach((n, i) => drawHint(n, r, i)); };
+// צביעת המילים עצמן. הצבע הוא רק על המסך: הוא לא נכנס לטקסט ולא נשמר
+let hitRaf = 0;
+const hitsSoon = () => { if(!hitRaf) hitRaf = requestAnimationFrame(() => { hitRaf = 0; paintHits(); }); };
+function paintHits(){
+  if(!window.Highlight || !CSS.highlights) return;
+  const all = [];
+  for(const r of ROLES) document.querySelectorAll(`#roles [data-r="${r.id}"] .it`).forEach((n, i) => {
+    const it = itemsOf(r.id)[i], e = n.querySelector(".ed"); if(!it || !e || e.value !== it.t) return;
+    for(const h of openHits(it)) all.push(rangeOf(e, h.a, h.b));
+  });
+  CSS.highlights.set("sens", new Highlight(...all));
+}
+
+/* ---------- הצעות למשימות: רק יובל ונועם מאשרים ---------- */
+// הצעה שטופלה נשמרת ליד הכרטיס בשדה נפרד (tno), ולכן אישור לא נוגע במה שמישהו כותב באותו רגע
+const sugDone = {};
+const same = (a, b) => String(a || "").trim() === String(b || "").trim();
+function suggestions(){
+  const names = ROLES.map(r => r.name.split(" ")[0]), out = [];
+  for(const r of ROLES){
+    const m = mem[r.id] || {}, no = [...(m.tno || []), ...(sugDone[meetingId + r.id] || [])];
+    for(const it of m.items || []){
+      if(it.h) continue;
+      const vis = it.s ? staffRuns(it).map(x => x[0]).join("") : it.t;   // משימות מגיעות גם לצוות: רק ממה שהצוות רואה
+      for(const x of tasksIn(vis, names))
+        if(!no.includes(x.t) && !tsk.some(t => same(t.title, x.t)) && !out.some(o => o.t === x.t))
+          out.push({ ...x, id: r.id, from: r.name.split(" ")[0], who: x.who || r.name.split(" ")[0], warn: uniq(openHits({ t: x.t, nx: it.nx }).map(h => h.why)) });
+    }
+  }
+  return out;
+}
+let sugT = 0;
+const sugSoon = () => { clearTimeout(sugT); sugT = setTimeout(drawSug, 900); };   // לא קופץ באמצע מילה
+function drawSug(){
+  const host = $("sug"), list = DEMO || !meetingId || !meInfo().admin ? [] : suggestions();
+  // הצעה שמישהו עורך עכשיו נשארת, גם אם הסעיף שממנו באה השתנה בינתיים
+  const old = new Map([...host.querySelectorAll(".sg")].map(n => [n.dataset.k, n]));
+  for(const [k, n] of old) if(!list.some(s => s.id + s.t === k) && !(n.dataset.mid === meetingId && (n.dataset.dirty || n.contains(document.activeElement)))) n.remove();
+  for(const s of list){
+    const k = s.id + s.t; if(old.has(k)) continue;
+    const d = document.createElement("div"); d.className = "sg"; d.dataset.k = k; d.dataset.mid = meetingId;
+    const inp = (cls, v, ph) => { const x = document.createElement("input"); x.className = cls; x.value = v; x.placeholder = ph; x.setAttribute("aria-label", ph); x.oninput = () => { d.dataset.dirty = "1"; }; return x; };
+    const t = inp("t", s.t, "המשימה"), who = inp("w", s.who, "אחריות"), due = inp("d", s.due, "יעד");
+    const end = () => {
+      const key = d.dataset.mid + s.id; sugDone[key] = [...(sugDone[key] || []), s.t];
+      const tno = uniq([...((mem[s.id] || {}).tno || []), ...sugDone[key]]);
+      setDoc(doc(fdb, `meetings/${d.dataset.mid}/members/${s.id}`), { tno }, { merge: true }).catch(() => {});
+      d.remove(); drawSug();
+    };
+    const ok = mkBtn("sgok", "✓ אישור"), no = mkBtn("sgno", "מחיקה");
+    ok.onclick = () => { if(!t.value.trim()){ t.focus(); return; } putTask(t.value.trim(), who.value.trim(), due.value.trim()); end(); };
+    no.onclick = end;
+    const from = document.createElement("div"); from.className = "from";
+    from.textContent = "מתוך מה שכתב/ה " + s.from + (s.warn.length ? ` · ⚠️ אולי רגיש (${s.warn.join(", ")}). משימות מופיעות גם אצל הצוות` : "");
+    if(s.warn.length) d.classList.add("warn");
+    d.append(t, who, due, ok, no, from); host.querySelector(".sgl").appendChild(d);
+  }
+  const n = host.querySelectorAll(".sg").length;
+  host.hidden = !n; host.querySelector(".sgn").textContent = n;
+}
 
 const mkBtn = (cls, txt, label) => {
   const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = txt;
@@ -384,6 +474,60 @@ function headNode(it){
   requestAnimationFrame(() => autoGrow(ta));
   return d;
 }
+/* ---------- הסתרת חלק מהסעיף מהצוות ---------- */
+let lastX = "";
+const norm = s => String(s || "").replace(/\r/g, "").trim();
+const rawLen = f => readRuns(f, true).reduce((s, x) => s + x[0].length, 0);
+function offOf(e, node, off){ const r = document.createRange(); r.selectNodeContents(e); r.setEnd(node, off); return rawLen(r.cloneContents()); }
+// המילים שמסומנות עכשיו בתוך הסעיף: מאיפה עד איפה, ואם הן כבר מוסתרות
+function selOf(e){
+  const s = getSelection(); if(!s.rangeCount || s.isCollapsed) return null;
+  const r = s.getRangeAt(0); if(!e.contains(r.startContainer) || !e.contains(r.endContainer)) return null;
+  let a = offOf(e, r.startContainer, r.startOffset), b = offOf(e, r.endContainer, r.endOffset);
+  const v = e.value, sp = c => !c || /\s/.test(c), wd = c => !!c && /[\p{L}\p{M}\d]/u.test(c);
+  if(b <= a || !v.slice(a, b).trim()) return null;
+  while(sp(v[a])) a++;
+  while(sp(v[b - 1])) b--;
+  while(wd(v[a]) && wd(v[a - 1])) a--;   // תמיד מילים שלמות, כדי שלא יישאר אצל הצוות שבר של מילה
+  while(wd(v[b - 1]) && wd(v[b])) b++;
+  let o = 0, all = true, some = false;
+  for(const [t, f] of readRuns(e)){ const p = o; o += t.length; if(p < b && o > a && t.slice(Math.max(0, a - p), b - p).trim()){ if(f.includes("x")) some = true; else all = false; } }
+  return { a, b, all, some };
+}
+function withX(runs, list, on){
+  const cuts = list.flat(), out = []; let o = 0;
+  for(const [t, f] of runs){
+    const pts = [0, ...new Set(cuts.map(c => c - o).filter(c => c > 0 && c < t.length))].sort((x, y) => x - y);
+    pts.forEach((p, i) => {
+      const s = t.slice(p, pts[i + 1]), hit = list.some(([a, b]) => o + p >= a && o + p < b), g = f.replace("x", "");
+      const w = (hit ? on : f.includes("x")) ? g + "x" : g, l = out[out.length - 1];
+      if(l && l[1] === w) l[0] += s; else out.push([s, w]);
+    });
+    o += t.length;
+  }
+  return out;
+}
+function posAt(e, k){   // מקום בטקסט אל מקום בדף
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let n, o = 0, last = [e, 0];
+  while((n = w.nextNode())){
+    if(n.nodeType === 3){ if(k <= o + n.data.length) return [n, k - o]; o += n.data.length; last = [n, n.data.length]; }
+    else if(n.tagName === "BR") o++;
+  }
+  return last;
+}
+const rangeOf = (e, a, b) => { const r = document.createRange(); r.setStart(...posAt(e, a + 1).map((v, i) => i ? v - 1 : v)); r.setEnd(...posAt(e, b)); return r; };
+function setX(e, a, b, on){
+  const r = withX(readRuns(e), [[a, b]], on); paintRuns(e, { ...packRuns(r) });
+  if(document.activeElement === e){ const s = getSelection(); s.collapse(...posAt(e, b)); }
+  e.dispatchEvent(new Event("input"));
+}
+function setWhole(id, i, on){   // כל הסעיף: הסימון של החלקים כבר לא נחוץ
+  const a = itemsOf(id), r = runsOf(a[i]).map(([t, f]) => [t, f.replace("x", "")]);
+  a[i] = { ...a[i], ...packRuns(r), s: on }; if(!a[i].r) delete a[i].r;
+  if(document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
+  saveItems(id, a);
+}
+
 const itemsOf = id => ((mem[id] || {}).items || []).slice();
 function caretEnd(e, opt){
   e.focus(opt);
@@ -441,17 +585,22 @@ function drawRoles(){
         if(items[i].h){ if(ta.value !== (items[i].t || "")){ ta.value = items[i].t || ""; autoGrow(ta); } }
         else if(!sameText(packRuns(readRuns(ta)), items[i])) paintRuns(ta, items[i]);
       }
-      if(cb && cb.checked !== !!items[i].s){
-        cb.checked = !!items[i].s; n.classList.toggle("sens", cb.checked);
+      const whole = !!items[i].s && !partial(items[i]);
+      if(cb && cb.checked !== whole){
+        cb.checked = whole; n.classList.toggle("sens", cb.checked);
       }
       drawHint(n, r, i);
       ta.oninput = () => {
         if(items[i].h){ autoGrow(ta); queue(r.id, i, { t: ta.value }); drawHint(n, r, i); return; }
         const v = packRuns(readRuns(ta));
         if(!v.t && ta.firstChild && !ta.textContent) ta.textContent = "";
-        queue(r.id, i, v); drawHint(n, r, i);
+        // s נגזר מהסימון: כל עוד יש קטע מוסתר הסעיף שמור כרגיש, וכשהוא נמחק הסעיף חוזר להיות רגיל
+        const was = partial(itemsOf(r.id)[i]), x = hasX(readRuns(ta));
+        if(x) v.s = true; else if(was) v.s = false;
+        queue(r.id, i, v); if(cb){ cb.checked = !!itemsOf(r.id)[i].s && !x; n.classList.toggle("sens", cb.checked); }
+        drawHint(n, r, i);
       };
-      if(cb) cb.onchange = () => { n.classList.toggle("sens", cb.checked); queue(r.id, i, { s: cb.checked }); drawHint(n, r, i); };
+      if(cb) cb.onchange = () => { n.classList.toggle("sens", cb.checked); setWhole(r.id, i, cb.checked); };
       // סעיף זז מקום אחד. כותרת זזה עם כל הסעיפים שתחתיה, אל מעבר לקבוצה השכנה
       const next = k => { let j = k + 1; while(j < items.length && !items[j].h) j++; return j; };
       const len = items[i].h ? next(i) - i : 1, last = i + len >= items.length;
@@ -506,9 +655,10 @@ function paintLive(){
     followup: fu.map(t => ({ t: t.title, who: t.who, status: t.status })),
   };
   $("liveDoc").innerHTML = renderProtocol(d, ROLES, { staff: lvView === "staff", live: true });
-  const left = ROLES.reduce((s, r) => s + ((mem[r.id] || {}).items || []).filter(x => openSens(x).length).length, 0);
+  const left = ROLES.reduce((s, r) => s + ((mem[r.id] || {}).items || []).filter(x => openHits(x).length).length, 0);
   $("liveWarn").hidden = !left;
   $("liveWarn").textContent = left === 1 ? "יש סעיף אחד שאולי רגיש ועוד לא הוחלט לגביו." : `יש ${left} סעיפים שאולי רגישים ועוד לא הוחלט לגביהם.`;
+  sugSoon();
   // גוללים רק את חלון המסמך, אל החלק שנכתב עכשיו
   const box = $("liveScroll"), s = lvAt && box.querySelector(`[data-role="${lvAt}"]`);
   lvAt = null;
@@ -647,7 +797,7 @@ function drawFu(){
 
 /* =================== משימות חדשות =================== */
 function drawTasks(){
-  drawLive(); drawHints();
+  drawLive(); drawSug();
   const h = $("tasks"); h.textContent = "";
   if(!tsk.length){
     const d = document.createElement("div"); d.className = "empty";

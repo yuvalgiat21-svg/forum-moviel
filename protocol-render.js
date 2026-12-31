@@ -1,7 +1,7 @@
 // ===================================================================
 //  הצגת מסמך הפרוטוקול — משותף לאתר ולכלי ההפקה (PDF) של Claude.
 //  אין כאן תוכן ישיבות: התוכן נשמר רק ב-Firestore.
-//  staff=true → גרסת הצוות: בלי סעיפים שסומנו "רגיש".
+//  staff=true → גרסת הצוות: בלי סעיפים וקטעים שסומנו להנהלה בלבד.
 // ===================================================================
 
 export const esc = s => String(s == null ? "" : s)
@@ -15,22 +15,40 @@ export function runsOf(p){
   const t = String((p && p.t) || ""), r = p && p.r;
   return Array.isArray(r) && r.every(Array.isArray) && r.map(x => x[0]).join("") === t ? r.map(x => [String(x[0]), String(x[1] || "")]) : [[t, ""]];
 }
-const rich = p => runsOf(p).map(([t, f]) => {
+// סימון x = הקטע להנהלה בלבד. סעיף כזה שמור תמיד גם עם s:true, וכך כל מי שלא מכיר את x
+// (גרסה ישנה של הדף, או טקסט שהשתנה בלי הסימון) מסתיר מהצוות את הסעיף כולו ולא מדליף
+export const partial = p => !!(p && !p.h && p.s && runsOf(p).some(([t, f]) => f.includes("x") && t.trim()));
+/** מה שהצוות רואה מסעיף עם חלק מוסתר, בלי רווחים כפולים במקום שממנו הוסר הקטע */
+export function staffRuns(p){
+  if(!p || (p.s && !partial(p))) return [];
+  const out = [];
+  for(let [t, f] of runsOf(p)){
+    if(f.includes("x")) continue;
+    const l = out[out.length - 1];
+    if(!l || /\s$/.test(l[0])) t = t.replace(/^ +/, "");
+    if(l && /^[,.;:!?)]/.test(t)) l[0] = l[0].replace(/ +$/, "");
+    if(t) out.push([t, f]);
+  }
+  return /[\p{L}\d]/u.test(out.map(x => x[0]).join("")) ? out : [];
+}
+const rich = (p, staff) => (staff && p.s ? staffRuns(p) : runsOf(p)).map(([t, f]) => {
   let h = esc(t); const c = COLORS[(f.match(/[123]/) || [])[0]];
   if(c) h = `<span style="color:${c}">${h}</span>`;
   if(f.includes("u")) h = `<u>${h}</u>`;
   if(f.includes("b")) h = `<b>${h}</b>`;
+  if(f.includes("x")) h = `<mark class="pr-x">${h}</mark>`;
   return h;
 }).join("");
 
 const keep = (staff) => p => p && String(p.t || "").trim() && !(staff && p.s);
+const keepPt = staff => p => keep(staff)(p) || !!(staff && partial(p) && staffRuns(p).length);
 // נקודה עם h:true היא כותרת. כותרת שלא נשארו תחתיה נקודות לא מוצגת, וכך גרסת הצוות לא חושפת נושא שכולו רגיש
 function points(list, k, live){
   const a = (list || []).filter(p => k(p) || (p && p.h && String(p.t || "").trim()));
   if(live) return a;   // בתצוגה החיה רואים כותרת מיד, גם לפני שכתבו תחתיה
   return a.filter((p, i) => !p.h || (a[i + 1] && !a[i + 1].h));
 }
-const sensTag = (p, staff) => (!staff && p.s) ? ' <span class="pr-sens">🔒 להנהלה בלבד</span>' : "";
+const sensTag = (p, staff) => (!staff && p.s) ? ` <span class="pr-sens">🔒 ${partial(p) ? "המסומן להנהלה בלבד" : "להנהלה בלבד"}</span>` : "";
 
 export function heDate(iso){
   const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -55,7 +73,7 @@ export function renderProtocol(doc, roles, { staff = false, live = false } = {})
   }
   if(doc.summary) h += `<div class="pr-sum">${esc(doc.summary).replace(/\n/g, "<br>")}</div>`;
 
-  const secs = (doc.sections || []).map(s => ({ ...s, points: points(s.points, k, live && !staff) }))
+  const secs = (doc.sections || []).map(s => ({ ...s, points: points(s.points, keepPt(staff), live && !staff) }))
     .filter(s => s.points.length || (s.title && !s.role));
   if(secs.length){
     h += `<h3 class="pr-h">סבב עדכונים</h3>`;
@@ -68,7 +86,7 @@ export function renderProtocol(doc, roles, { staff = false, live = false } = {})
       let ul = false;
       for(const p of s.points){
         if(p.h){ h += `${ul ? "</ul>" : ""}<div class="pr-sub">${esc(p.t)}</div>`; ul = false; continue; }
-        h += `${ul ? "" : "<ul>"}<li>${rich(p)}${sensTag(p, staff)}</li>`; ul = true;
+        h += `${ul ? "" : "<ul>"}<li>${rich(p, staff)}${sensTag(p, staff)}</li>`; ul = true;
       }
       h += `${ul ? "</ul>" : ""}</section>`;
     }
@@ -136,6 +154,7 @@ export const PROTOCOL_CSS = `
   border-radius:5px 5px 0 0;padding:5px 10px;margin:14px 0 6px;break-after:avoid;text-align:start;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .pr-sec li,.pr-dec li{white-space:pre-line;margin:3px 0}
 .pr-sens{display:inline-block;font-size:11.5px;font-weight:700;color:#C0252B;background:rgba(192,37,43,.1);border-radius:999px;padding:0 7px;margin-right:4px;white-space:nowrap}
+.pr-x{background:#F9D9DB;color:inherit;border-radius:3px;padding:0 2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .pr-tbl{width:100%;border-collapse:collapse;font-size:13.5px;margin:4px 0 8px;text-align:right}
 .pr-tbl th{background:#8E033C;color:#fff;padding:6px 8px;font-size:12.5px}
 .pr-tbl td{padding:6px 8px;border-bottom:1px solid #E8E0E3;vertical-align:top}

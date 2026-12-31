@@ -4,7 +4,7 @@
 //  כאן: הצגה, שעון של שעתיים, אישורי הצוות, אישור יובל, חתימת נועם.
 //  הקובץ לא יודע כלום על Firebase: app.js מעביר נתונים ופעולות.
 // ===================================================================
-import { renderProtocol, renderSignoff, PROTOCOL_CSS, esc, heDate } from "./protocol-render.js?v=4";
+import { renderProtocol, renderSignoff, PROTOCOL_CSS, esc, heDate } from "./protocol-render.js?v=5";
 
 const HOUR = 3600e3;
 
@@ -116,7 +116,7 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
       </div>
       <button type="button" class="pr-print" id="prPrint">🖨️ הדפסה / PDF</button>
     </div>`;
-    if(view === "staff") h += `<p class="hint">כך ייראה הפרוטוקול לצוות: בלי הסעיפים שסומנו "רגיש".</p>`;
+    if(view === "staff") h += `<p class="hint">כך ייראה הפרוטוקול לצוות: בלי הסעיפים והמילים שסומנו להנהלה בלבד.</p>`;
     h += `<div class="pr-paper"><div class="pr-doc" id="prDoc">${renderProtocol(p.doc, roles, { staff: view === "staff" })}${renderSignoff(S.approvals, roles, p)}</div></div>`;
     if((p.ver || 1) > 1) h += `<p class="pr-ver">גרסה ${p.ver} של המסמך · אישורים שניתנו לגרסה קודמת צריך לתת מחדש.</p>`;
     h += approvedHtml();

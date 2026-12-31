@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 
@@ -76,11 +76,11 @@
     <div class="tx">
       <b>חשוב — סעיפים רגישים.</b>
       המסמך הזה מופץ לכלל צוות הפנימייה. כל סעיף שנוגע לאיש צוות מסוים, לחניך מסוים בשמו,
-      למצב רפואי, רגשי או משמעתי — <b>סמנו אותו "רגיש"</b>.
-      <span class="sm">סעיף מסומן נצבע באדום, נשאר להנהלה בלבד ולא ייכנס לעדכון שמופץ לצוות. בספק — לסמן.</span>
+      למצב רפואי, רגשי או משמעתי — <b>סמנו אותו להנהלה בלבד</b>.
+      <span class="sm">אפשר להסתיר מהצוות סעיף שלם, או רק חלק ממנו: מסמנים את המילים ולוחצים "🔒 להנהלה". בספק — לסמן.</span>
     </div>
   </div>
-  <p class="hint">כתבו רק בכרטיס שלכם. כותרת קצרה מספיקה. אפשר להוסיף כמה סעיפים שרוצים, ולחלק אותם לנושאים עם "הוסף כותרת". המערכת מציעה מה אולי רגיש ומה אולי משימה, אבל היא לא מזהה הכול. ההחלטה שלכם.</p>
+  <p class="hint">כתבו רק בכרטיס שלכם. כותרת קצרה מספיקה. אפשר להוסיף כמה סעיפים שרוצים, ולחלק אותם לנושאים עם "הוסף כותרת". מילים שאולי רגישות נצבעות בצהוב, אבל המערכת לא מזהה הכול. ההחלטה שלכם.</p>
   <div id="roles" class="rgrid"></div>
 
   <h2 class="sec"><i>3</i>מעקב משימות מהפורום הקודם</h2>
@@ -93,6 +93,11 @@
   <h2 class="sec"><i>4</i>משימות חדשות</h2>
   <p class="hint">מה, על מי, עד מתי.</p>
   <div class="panel">
+    <div id="sug" hidden>
+      <h3>הצעות למשימות (<span class="sgn">0</span>)</h3>
+      <p class="hint">נאספו לפי מילים ממה שנכתב למעלה. אפשר לערוך כאן, ואז לאשר או למחוק. רק מה שתאשרו ייכנס למשימות.</p>
+      <div class="sgl"></div>
+    </div>
     <div id="tasks"></div>
     <div class="newrow">
       <input class="t" id="nt" placeholder="המשימה">
@@ -137,6 +142,6 @@
 <button id="liveFab" class="lvf" type="button">📄 תצוגת מסמך</button>
 </div>
 
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>
