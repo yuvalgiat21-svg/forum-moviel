@@ -4,7 +4,7 @@
 //  כאן: הצגה, שעון של שעתיים, אישורי הצוות, אישור יובל, חתימת נועם.
 //  הקובץ לא יודע כלום על Firebase: app.js מעביר נתונים ופעולות.
 // ===================================================================
-import { renderProtocol, renderSignoff, PROTOCOL_CSS, esc, heDate } from "./protocol-render.js?v=2";
+import { renderProtocol, renderSignoff, PROTOCOL_CSS, esc, heDate } from "./protocol-render.js?v=3";
 
 const HOUR = 3600e3;
 

@@ -1,6 +1,6 @@
 import { firebaseConfig, ROLES } from "./config.js?v=2";
-import { createProtocolUI } from "./protocol.js?v=4";
-import { renderProtocol } from "./protocol-render.js?v=2";
+import { createProtocolUI } from "./protocol.js?v=5";
+import { renderProtocol, runsOf, COLORS } from "./protocol-render.js?v=3";
 import { demoProtocol } from "./demo.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail,
@@ -247,17 +247,90 @@ function itemNode(id, idx, it){
   if(it.h) return headNode(it);
   const d = document.createElement("div");
   d.className = "it" + (it.s ? " sens" : "");
-  const ta = document.createElement("textarea");
-  ta.value = it.t || ""; ta.rows = 2; ta.placeholder = "מה לכתוב בעדכון…";
+  const ta = editor(it);
   const row = document.createElement("div"); row.className = "row";
   const lb = document.createElement("label"); lb.className = "lbl";
   const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.s;
   lb.append(cb, document.createTextNode("רגיש — להנהלה בלבד"));
   const del = document.createElement("button");
   del.className = "del"; del.type = "button"; del.textContent = "מחק";
-  row.append(lb, ...tools("הסעיף"), del); d.append(ta, row);
-  requestAnimationFrame(() => autoGrow(ta));
+  row.append(lb, ...tools("הסעיף"), del); row.querySelector(".ins").after(mkBtn("ins insh", "+ כותרת", "הוספת כותרת חדשה מתחת")); d.append(ta, row);
   return d;
+}
+/* ---------- טקסט עם הדגשות ---------- */
+const hex = c => {   // צבע מהדפדפן, בכל צורה, אל המספר שלו ברשימה
+  const m = String(c || "").match(/\d+/g), s = /^#/.test(c) ? c : m && m.length >= 3 ? "#" + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, "0")).join("") : "";
+  return (Object.entries(COLORS).find(([, v]) => v.toLowerCase() === s.toLowerCase()) || [""])[0];
+};
+function readRuns(root){
+  const out = [];
+  const add = (t, f) => { const l = out[out.length - 1]; if(l && l[1] === f) l[0] += t; else if(t) out.push([t, f]); };
+  const walk = (n, b, u, c) => {
+    for(const x of n.childNodes){
+      if(x.nodeType === 3){ add(x.data.replace(/\u00a0/g, " "), (b ? "b" : "") + (u ? "u" : "") + c); continue; }
+      if(x.nodeType !== 1) continue;
+      if(x.tagName === "BR"){ add("\n", ""); continue; }
+      if(/^(DIV|P)$/.test(x.tagName) && out.length) add("\n", "");
+      const w = x.style.fontWeight, d = x.style.textDecorationLine || x.style.textDecoration || "", col = x.getAttribute("color") || x.style.color;
+      walk(x, w ? /bold|[6-9]00/.test(w) : b || /^(B|STRONG)$/.test(x.tagName), u || x.tagName === "U" || d.includes("underline"), col ? hex(col) : c);
+    }
+  };
+  walk(root, false, false, "");
+  // הדפדפן מוסיף ירידת שורה אחת בסוף רק כדי שהסמן ייראה
+  const l = out[out.length - 1];
+  if(l && l[0].endsWith("\n")){ l[0] = l[0].slice(0, -1); if(!l[0]) out.pop(); }
+  return out;
+}
+const packRuns = r => ({ t: r.map(x => x[0]).join(""), r: r.some(x => x[1]) ? r : undefined });
+function paintRuns(root, it){
+  root.textContent = "";
+  const R = runsOf(it);
+  for(const [t, f] of R){
+    if(!t) continue;
+    let n = document.createTextNode(t); const c = COLORS[(f.match(/[123]/) || [])[0]];
+    const wrap = (tag, col) => { const e = document.createElement(tag); if(col) e.setAttribute("color", col); e.appendChild(n); n = e; };
+    if(c) wrap("font", c); if(f.includes("u")) wrap("u"); if(f.includes("b")) wrap("b");
+    root.appendChild(n);
+  }
+  if(String(it.t || "").endsWith("\n")) root.appendChild(document.createElement("br"));
+}
+const sameText = (a, b) => JSON.stringify(runsOf(a)) === JSON.stringify(runsOf(b));
+function editor(it){
+  const e = document.createElement("div");
+  e.className = "tx ed"; e.contentEditable = "true"; e.dir = "rtl";
+  e.setAttribute("role", "textbox"); e.setAttribute("aria-multiline", "true"); e.setAttribute("aria-label", "תוכן הסעיף");
+  e.dataset.ph = "מה לכתוב בעדכון…";
+  Object.defineProperty(e, "value", { get: () => packRuns(readRuns(e)).t });
+  paintRuns(e, it);
+  // הדבקה וגרירה נכנסות כטקסט נקי, בלי עיצוב ממקומות אחרים
+  const plain = s => document.execCommand("insertText", false, String(s || "").replace(/\r/g, ""));
+  e.addEventListener("paste", x => { x.preventDefault(); plain(x.clipboardData.getData("text/plain")); });
+  e.addEventListener("drop", x => x.preventDefault());
+  e.addEventListener("keydown", x => { if(x.key === "Enter" && !x.isComposing){ x.preventDefault(); document.execCommand("insertLineBreak"); } });
+  e.addEventListener("beforeinput", x => { if(/^format(?!Bold|Underline|FontColor)/.test(x.inputType)) x.preventDefault(); });
+  return e;
+}
+// סרגל אחד קבוע לכל כרטיס. הוא לא נפתח ונסגר, כדי שהכפתורים לא יזוזו בזמן לחיצה
+function fmtBar(card){
+  let e = null;
+  card.addEventListener("focusin", x => { if(x.target.isContentEditable) e = x.target; });
+  const bar = document.createElement("div"); bar.className = "fmt"; bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "עיצוב המילים המסומנות");
+  const put = (cls, txt, label, cmd, val) => {
+    const b = mkBtn(cls, txt, label);
+    b.addEventListener("pointerdown", x => x.preventDefault());   // כדי שהסימון של המילים לא ייעלם
+    b.addEventListener("mousedown", x => x.preventDefault());
+    b.onclick = () => {
+      if(!e || !e.isConnected) return;
+      if(document.activeElement !== e || !e.contains(getSelection().anchorNode)) caretEnd(e);
+      document.execCommand("styleWithCSS", false, false);
+      document.execCommand(cmd, false, val ? val() : null);
+    };
+    bar.appendChild(b); return b;
+  };
+  put("fb", "B", "הדגשה", "bold"); put("fu", "U", "קו תחתון", "underline");
+  for(const [k, n] of [[1, "אדום"], [2, "כחול"], [3, "ירוק"]]) put("fc", "", "צבע " + n, "foreColor", () => COLORS[k]).style.setProperty("--c", COLORS[k]);
+  put("fn", "ללא צבע", "החזרה לצבע הרגיל", "foreColor", () => "#000000");
+  return bar;
 }
 
 const mkBtn = (cls, txt, label) => {
@@ -271,15 +344,19 @@ const tools = what => [mkBtn("ins", "+ סעיף", "הוספת סעיף חדש מ
 function headNode(it){
   const d = document.createElement("div"); d.className = "it ithd";
   const ta = document.createElement("textarea");
-  ta.value = it.t || ""; ta.rows = 1; ta.placeholder = "כותרת, למשל: כללי"; ta.setAttribute("aria-label", "כותרת");
-  d.append(ta, ...tools("הכותרת"), mkBtn("del", "מחק"));
+  ta.className = "tx"; ta.value = it.t || ""; ta.rows = 1; ta.placeholder = "כותרת, למשל: כללי"; ta.setAttribute("aria-label", "כותרת");
+  d.append(ta, ...tools("הכותרת וכל מה שתחתיה"), mkBtn("del", "מחק"));
   requestAnimationFrame(() => autoGrow(ta));
   return d;
 }
 const itemsOf = id => ((mem[id] || {}).items || []).slice();
+function caretEnd(e, opt){
+  e.focus(opt);
+  if(e.isContentEditable){ const s = getSelection(); s.selectAllChildren(e); s.collapseToEnd(); }
+}
 function focusItem(id, i){
   const n = document.querySelectorAll(`#roles [data-r="${id}"] .it`)[i];
-  if(n) n.querySelector("textarea").focus();
+  if(n) caretEnd(n.querySelector(".tx"));
 }
 
 function drawRoles(){
@@ -312,7 +389,7 @@ function drawRoles(){
       };
       const adds = document.createElement("div"); adds.className = "adds";
       adds.append(add, addH); body.appendChild(adds);
-      c.append(hd, body);
+      c.append(hd, fmtBar(c), body);
       host.appendChild(c);
     }
     const body = c.querySelector(".body"), add = body.querySelector(".adds");
@@ -324,30 +401,41 @@ function drawRoles(){
         const x = itemNode(r.id, i, items[i]); n.replaceWith(x); n = x;
       }
       if(!n){ n = itemNode(r.id, i, items[i]); body.insertBefore(n, add); }
-      const ta = n.querySelector("textarea"), cb = n.querySelector("input[type=checkbox]");
-      if(document.activeElement !== ta && ta.value !== (items[i].t || "")){
-        ta.value = items[i].t || ""; autoGrow(ta);
+      const ta = n.querySelector(".tx"), cb = n.querySelector("input[type=checkbox]");
+      if(document.activeElement !== ta){
+        if(items[i].h){ if(ta.value !== (items[i].t || "")){ ta.value = items[i].t || ""; autoGrow(ta); } }
+        else if(!sameText(packRuns(readRuns(ta)), items[i])) paintRuns(ta, items[i]);
       }
       if(cb && cb.checked !== !!items[i].s){
         cb.checked = !!items[i].s; n.classList.toggle("sens", cb.checked);
       }
-      ta.oninput = () => { autoGrow(ta); queue(r.id, i, { t: ta.value }); };
+      ta.oninput = () => {
+        if(items[i].h){ autoGrow(ta); queue(r.id, i, { t: ta.value }); return; }
+        const v = packRuns(readRuns(ta));
+        if(!v.t && ta.firstChild && !ta.textContent) ta.textContent = "";
+        queue(r.id, i, v);
+      };
       if(cb) cb.onchange = () => { n.classList.toggle("sens", cb.checked); queue(r.id, i, { s: cb.checked }); };
+      // סעיף זז מקום אחד. כותרת זזה עם כל הסעיפים שתחתיה, אל מעבר לקבוצה השכנה
+      const next = k => { let j = k + 1; while(j < items.length && !items[j].h) j++; return j; };
+      const len = items[i].h ? next(i) - i : 1, last = i + len >= items.length;
+      const prev = () => { let j = i - 1; while(j > 0 && !items[j].h) j--; return j; };
       const move = (to, dir) => {
         const a = itemsOf(r.id); if(to < 0 || to >= a.length) return;
-        ta.blur(); a.splice(to, 0, a.splice(i, 1)[0]); saveItems(r.id, a);
+        ta.blur(); a.splice(to, 0, ...a.splice(i, len)); saveItems(r.id, a);
         const x = body.querySelectorAll(".it")[to], b = x.querySelector(dir);   // הסמן עובר עם מה שהוזז
-        (b.disabled ? x.querySelector("textarea") : b).focus({ preventScroll: true });
+        b.disabled ? caretEnd(x.querySelector(".tx"), { preventScroll: true }) : b.focus({ preventScroll: true });
         x.scrollIntoView({ block: "nearest" });
       };
-      const below = () => {
-        const a = itemsOf(r.id); a.splice(i + 1, 0, { t:"", s:false });
+      const below = h => {
+        const a = itemsOf(r.id); a.splice(i + 1, 0, h === true ? { t:"", s:false, h:true } : { t:"", s:false });
         ta.blur(); saveItems(r.id, a); focusItem(r.id, i + 1);
       };
       const up = n.querySelector(".up"), dn = n.querySelector(".dn");
-      up.onclick = () => move(i - 1, ".up"); up.disabled = i === 0;
-      dn.onclick = () => move(i + 1, ".dn"); dn.disabled = i === items.length - 1;
-      n.querySelector(".ins").onclick = below;
+      up.onclick = () => move(items[i].h ? prev() : i - 1, ".up"); up.disabled = i === 0;
+      dn.onclick = () => move(items[i].h ? next(i + len) - len : i + 1, ".dn"); dn.disabled = last;
+      n.querySelector(".ins").onclick = () => below();
+      const insH = n.querySelector(".insh"); if(insH) insH.onclick = () => below(true);
       if(items[i].h) ta.onkeydown = e => {   // Enter בכותרת פותח סעיף חדש מתחתיה
         if(e.key === "Enter" && !e.isComposing){ e.preventDefault(); below(); }
       };
@@ -358,6 +446,7 @@ function drawRoles(){
       };
     }
     for(let i = items.length; i < nodes.length; i++) nodes[i].remove();
+    c.querySelector(".fmt").hidden = !items.some(x => !x.h);
   }
 }
 

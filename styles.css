@@ -302,3 +302,21 @@ body{font-family:Heebo,system-ui,-apple-system,sans-serif;background:var(--bg);c
 .ithd textarea{flex:1 1 130px}
 .ins{border:0;background:transparent;color:var(--ac);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;padding:6px 5px;border-radius:5px}
 .ins:hover,.mv:hover:not(:disabled){background:rgba(127,127,127,.13)}
+
+/* ---------- עיצוב מילים ---------- */
+.ed{min-height:44px;outline:none;font-size:14.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+.ed:empty::before{content:attr(data-ph);color:var(--soft)}
+.it:not(.ithd):focus-within{border-color:var(--ac)}
+.rc{overflow:clip}
+.fmt{display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:2px 12px 5px;margin-bottom:7px;border-bottom:1px solid var(--line);
+  position:sticky;top:0;z-index:2;background:var(--card)}
+.fmt[hidden]{display:none}
+.fmt button{border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;min-width:32px;height:32px;border-radius:6px;cursor:pointer}
+.fmt button:hover{background:rgba(127,127,127,.15)}
+.fmt .fb{font-weight:800}.fmt .fu{text-decoration:underline}
+.fmt .fc::before{content:"";display:block;width:17px;height:17px;margin:auto;border-radius:50%;background:var(--c)}
+.fmt .fn{font-size:12.5px;color:var(--mut);padding:0 7px}
+.it .row .lbl{font-size:12px;gap:4px}
+.it .row .ins,.it .row .del{padding-inline:3px;font-size:12px}
+.it .row .mv{padding-inline:5px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ed font{filter:brightness(1.75)}}

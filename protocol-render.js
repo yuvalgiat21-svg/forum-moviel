@@ -8,6 +8,21 @@ export const esc = s => String(s == null ? "" : s)
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
   .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+// הדגשות: t הוא תמיד הטקסט הנקי. r = [[קטע, סימון],...], b מודגש, u קו תחתון, 1/2/3 צבע.
+// אם הקטעים לא מרכיבים בדיוק את t (למשל אחרי עריכה בגרסה ישנה של הדף), מתעלמים מהם ומציגים טקסט רגיל
+export const COLORS = { 1: "#C0252B", 2: "#1565C0", 3: "#1E7B45" };
+export function runsOf(p){
+  const t = String((p && p.t) || ""), r = p && p.r;
+  return Array.isArray(r) && r.every(Array.isArray) && r.map(x => x[0]).join("") === t ? r.map(x => [String(x[0]), String(x[1] || "")]) : [[t, ""]];
+}
+const rich = p => runsOf(p).map(([t, f]) => {
+  let h = esc(t); const c = COLORS[(f.match(/[123]/) || [])[0]];
+  if(c) h = `<span style="color:${c}">${h}</span>`;
+  if(f.includes("u")) h = `<u>${h}</u>`;
+  if(f.includes("b")) h = `<b>${h}</b>`;
+  return h;
+}).join("");
+
 const keep = (staff) => p => p && String(p.t || "").trim() && !(staff && p.s);
 // נקודה עם h:true היא כותרת. כותרת שלא נשארו תחתיה נקודות לא מוצגת, וכך גרסת הצוות לא חושפת נושא שכולו רגיש
 function points(list, k, live){
@@ -53,7 +68,7 @@ export function renderProtocol(doc, roles, { staff = false, live = false } = {})
       let ul = false;
       for(const p of s.points){
         if(p.h){ h += `${ul ? "</ul>" : ""}<div class="pr-sub">${esc(p.t)}</div>`; ul = false; continue; }
-        h += `${ul ? "" : "<ul>"}<li>${esc(p.t)}${sensTag(p, staff)}</li>`; ul = true;
+        h += `${ul ? "" : "<ul>"}<li>${rich(p)}${sensTag(p, staff)}</li>`; ul = true;
       }
       h += `${ul ? "</ul>" : ""}</section>`;
     }
