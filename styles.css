@@ -376,3 +376,7 @@ body{font-family:Heebo,system-ui,-apple-system,sans-serif;background:var(--bg);c
 #ai textarea[hidden]{display:none}
 #aiSens{background:#FFF4D6;color:#4A3500;border-radius:8px;padding:9px 12px;font-size:13.5px}
 #aiSens[hidden]{display:none}#aiSens ul{margin:4px 0 0;padding-inline-start:20px}
+
+/* העדכון לצוות כקובץ מוכן */
+.su-doc{display:grid;gap:12px}
+.su-pg{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:#fff}

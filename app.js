@@ -1,5 +1,5 @@
 import { firebaseConfig, ROLES, BREAKFAST } from "./config.js?v=3";
-import { createProtocolUI } from "./protocol.js?v=8";
+import { createProtocolUI } from "./protocol.js?v=9";
 import { renderProtocol, runsOf, staffRuns, partial, COLORS } from "./protocol-render.js?v=6";
 import { sensHits, tasksIn, askText, readAnswer } from "./check.js?v=3";
 import { demoProtocol } from "./demo.js";
@@ -22,7 +22,7 @@ const ST = [["done","✅"],["prog","🟡"],["no","❌"]];
 let me = null;
 let meetingId = null, unsubs = [];
 let mem = {}, fu = [], tsk = [], arch = [];
-let proto = null, apprs = {}, meRole = null, meetingsList = [];
+let proto = null, apprs = {}, meRole = null, noamMail = "", meetingsList = [];
 const DEMO = new URLSearchParams(location.search).has("demo");
 const WANT = new URLSearchParams(location.search).get("m");
 
@@ -39,6 +39,7 @@ const pui = createProtocolUI($("protoBox"), {
       ver: proto.ver || 1, at: Date.now(), by: (me && me.email) || ""
     });
   },
+  markSent: async () => { if(!DEMO) await setDoc(doc(fdb, `meetings/${meetingId}/protocol/main`), { sentAt: Date.now() }, { merge: true }); },
   markApproved: async () => {
     if(DEMO) return;
     await setDoc(doc(fdb, "meetings", meetingId), { approved: true, approvedAt: Date.now() }, { merge: true });
@@ -48,12 +49,13 @@ const pui = createProtocolUI($("protoBox"), {
 });
 function meInfo(){
   return { role: meRole, admin: meRole === "yuval" || meRole === "noam",
-    email: (me && me.email) || "" };
+    email: (me && me.email) || "", meeting: meetingId, noamMail };
 }
 async function whoAmI(){
   meRole = null;
   if(!me || !me.email) return;
   const s = await getDoc(doc(fdb, "config", "people"));   // תפקיד ← מייל (או כמה מיילים, מופרדים בפסיק)
+  if(s.exists()) noamMail = String(s.data().noam || "").split(",")[0].trim();
   const em = me.email.toLowerCase();
   for(const [k, v] of Object.entries(s.exists() ? s.data() : {}))
     if(String(v).toLowerCase().split(",").map(x => x.trim()).includes(em)) meRole = k;
@@ -223,7 +225,7 @@ function openMeeting(id){
   drawAtt(); drawRoles(); drawTasks(); drawBrk(); $("fuMsg").textContent = $("aiMsg").textContent = "";
   $("aiBack").hidden = $("aiAsk").hidden = true; drawAi();
   $("fuAdd").hidden = !meInfo().admin;
-  pui.reset(); pui.update({ proto: null, approvals: {} });
+  pui.reset(); pui.update({ proto: null, approvals: {}, me: meInfo() });
 
   const base = `meetings/${id}`;
   let first = true;

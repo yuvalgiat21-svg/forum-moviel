@@ -5,10 +5,11 @@
 //  הקובץ לא יודע כלום על Firebase: app.js מעביר נתונים ופעולות.
 // ===================================================================
 import { renderProtocol, renderSignoff, PROTOCOL_CSS, esc, heDate } from "./protocol-render.js?v=6";
+import { isStaffFile, pagesHtml, barHtml, askNoamHtml, sendHtml, bindStaff } from "./staff-update.js?v=1";
 
 const HOUR = 3600e3;
 
-export function createProtocolUI(host, { roles, approve, markApproved, openMeeting }){
+export function createProtocolUI(host, { roles, approve, markApproved, markSent, openMeeting }){
   const R = Object.fromEntries(roles.map(r => [r.id, r]));
   const nm = id => (R[id] ? R[id].name : id);
   const first = id => nm(id).split(" ")[0];
@@ -60,10 +61,10 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
       bindApproved();
       return;
     }
-    const { p, team, cur, stage, timeUp } = st;
+    const { p, team, cur, stage, timeUp } = st, sf = isStaffFile(p);
     const me = S.me || {};
     const steps = [
-      ["team", `סבב הצוות`],
+      ...(sf ? [] : [["team", `סבב הצוות`]]),
       ["yuval", `אישור ${first("yuval")}`],
       ["noam", `חתימת ${first("noam")}`],
       ["done", "אושר להפצה"],
@@ -80,7 +81,7 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
         <div class="pr-clk-t">נשאר לסבב הצוות. מי שלא מגיב/ה עד הסוף — נחשב/ת כמאשר/ת.</div></div>`;
     }else if(stage === "done"){
       const sent = p.sentAt ? ` · נשלח לצוות ב-${esc(new Date(p.sentAt).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" }))}` : " · ממתין לשליחה לצוות";
-      h += `<div class="pr-done">✅ הפרוטוקול אושר ונחתם${sent}</div>`;
+      h += `<div class="pr-done">✅ ${sf ? "העדכון לצוות" : "הפרוטוקול"} אושר ונחתם${sent}</div>`;
     }
 
     // מצב הצוות
@@ -108,16 +109,20 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
     // מה אני יכול/ה לעשות
     h += actionHtml(st);
 
+    if(sf && me.role === "yuval" && stage === "noam") h += askNoamHtml();
+    if(sf && me.admin && stage === "done") h += sendHtml(p);
+
     // המסמך
-    h += `<div class="pr-bar">
+    if(sf) h += barHtml() + `<div class="su-doc">${pagesHtml(p)}</div>`;
+    else h += `<div class="pr-bar">
       <div class="pr-tabs" role="tablist">
         <button type="button" data-view="full" aria-pressed="${view === "full"}">גרסה מלאה (הנהלה)</button>
         <button type="button" data-view="staff" aria-pressed="${view === "staff"}">גרסה לצוות</button>
       </div>
       <button type="button" class="pr-print" id="prPrint">🖨️ הדפסה / PDF</button>
     </div>`;
-    if(view === "staff") h += `<p class="hint">כך ייראה הפרוטוקול לצוות: בלי הסעיפים והמילים שסומנו להנהלה בלבד.</p>`;
-    h += `<div class="pr-paper"><div class="pr-doc" id="prDoc">${renderProtocol(p.doc, roles, { staff: view === "staff" })}${renderSignoff(S.approvals, roles, p)}</div></div>`;
+    if(!sf && view === "staff") h += `<p class="hint">כך ייראה הפרוטוקול לצוות: בלי הסעיפים והמילים שסומנו להנהלה בלבד.</p>`;
+    if(!sf) h += `<div class="pr-paper"><div class="pr-doc" id="prDoc">${renderProtocol(p.doc, roles, { staff: view === "staff" })}${renderSignoff(S.approvals, roles, p)}</div></div>`;
     if((p.ver || 1) > 1) h += `<p class="pr-ver">גרסה ${p.ver} של המסמך · אישורים שניתנו לגרסה קודמת צריך לתת מחדש.</p>`;
     h += approvedHtml();
     host.innerHTML = h;
@@ -137,7 +142,7 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
 
   function actionHtml(st){
     const me = S.me || {};
-    const { stage, cur, team } = st;
+    const { stage, cur, team, p } = st, sf = isStaffFile(p);
     const box = (title, body) => `<div class="pr-act"><div class="pr-act-t">${title}</div>${body}</div>`;
     const note = `<textarea id="prCmt" rows="2" placeholder="הערה או תיקון (לא חובה לאישור)"></textarea>`;
     if(!me.role) return S.me.email ? `<p class="pr-info">החשבון הזה לא משויך לאחד מחברי הפורום, ולכן אפשר רק לצפות.</p>` : "";
@@ -152,17 +157,17 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
     }
     if(r === "yuval"){
       if(stage === "team") return `<p class="pr-info">תורך מגיע אחרי סבב הצוות (כשהשעון נגמר או כשכולם הגיבו).</p>`;
-      if(stage === "yuval") return box("תורך: אישור הפרוטוקול", note +
+      if(stage === "yuval") return box(sf ? "תורך: אישור העדכון לצוות" : "תורך: אישור הפרוטוקול", note +
         `<div class="pr-btns"><button type="button" class="pr-ok" data-act="ok">✅ מאשר ומעביר לנועם</button></div>`);
       return `<p class="pr-info">✅ אישרת. ${stage === "done" ? "" : "ממתין לחתימת נועם."}</p>`;
     }
     if(r === "noam"){
-      if(stage === "team" || stage === "yuval") return `<p class="pr-info">החתימה שלך תיפתח אחרי סבב הצוות ואישור יובל.</p>`;
+      if(stage === "team" || stage === "yuval") return `<p class="pr-info">החתימה שלך תיפתח אחרי ${sf ? "" : "סבב הצוות ו"}אישור יובל.</p>`;
       if(stage === "noam") return box("תורך: חתימה ואישור להפצה", note +
         `<div class="pr-padw"><canvas id="prPad" width="600" height="180" aria-label="משטח חתימה"></canvas>
          <button type="button" class="pr-lnk" id="prClr">ניקוי</button></div>
-         <div class="pr-btns"><button type="button" class="pr-ok" data-act="sign">✍️ חתימה ואישור להפצה</button></div>
-         <div class="pr-why">אחרי החתימה הפרוטוקול נשלח לכל צוות הפנימייה, בגרסה בלי הסעיפים הרגישים.</div>`);
+         <div class="pr-btns"><button type="button" class="pr-ok" data-act="sign">✍️ חתימה ואישור להפצה</button>${sf ? `<button type="button" class="pr-fix" data-act="fix">✏️ יש לי תיקון</button>` : ""}</div>
+         <div class="pr-why">${sf ? "אחרי החתימה ייפתח כאן כפתור לשליחה לקבוצת הצוות." : "אחרי החתימה הפרוטוקול נשלח לכל צוות הפנימייה, בגרסה בלי הסעיפים הרגישים."}</div>`);
       return `<p class="pr-info">✅ חתמת ואישרת להפצה.</p>`;
     }
     return "";
@@ -197,7 +202,8 @@ export function createProtocolUI(host, { roles, approve, markApproved, openMeeti
 
   function bind(st){
     host.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { view = b.dataset.view; draw(); });
-    document.getElementById("prPrint").onclick = () => printDoc();
+    const pb = document.getElementById("prPrint"); if(pb) pb.onclick = () => printDoc();
+    if(isStaffFile(st.p)) bindStaff({ p: st.p, meetingId: S.me.meeting, noamMail: S.me.noamMail, markSent, act });
     bindApproved();
     const getSig = pad();
     host.querySelectorAll("[data-proxy]").forEach(b => b.onclick = async () => {
