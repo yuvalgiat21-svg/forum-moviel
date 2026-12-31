@@ -266,7 +266,7 @@ const mkBtn = (cls, txt, label) => {
   return b;
 };
 // הוספת סעיף בדיוק כאן, והזזה למעלה ולמטה. אותם כפתורים בסעיף ובכותרת
-const tools = what => [mkBtn("ins", "+ סעיף מתחת", "הוספת סעיף חדש מתחת"),
+const tools = what => [mkBtn("ins", "+ סעיף", "הוספת סעיף חדש מתחת"),
   mkBtn("mv up", "▲", `הזזת ${what} למעלה`), mkBtn("mv dn", "▼", `הזזת ${what} למטה`)];
 function headNode(it){
   const d = document.createElement("div"); d.className = "it ithd";

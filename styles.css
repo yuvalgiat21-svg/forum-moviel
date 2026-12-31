@@ -295,7 +295,7 @@ body{font-family:Heebo,system-ui,-apple-system,sans-serif;background:var(--bg);c
 @media print{.live,.lvf{display:none}}
 
 /* ---------- הוספה והזזה של סעיפים ---------- */
-.it .row{gap:4px 6px}
+.it .row{gap:4px 2px}
 .it .row .lbl{margin-left:auto}
 .it .row .del{margin-right:0}
 .ithd{flex-wrap:wrap}
